@@ -1,0 +1,63 @@
+# swarm-arr: global agent rules
+
+This file applies to **every agent** in this repository. Claude Code loads `CLAUDE.md` files from the working directory and from every parent directory, so an agent launched in `agents/<name>/` gets these rules plus its own `<name>/CLAUDE.md`. If the two conflict, the agent's own file wins.
+
+## Repository layout
+
+```
+agents/                 ← repo root (swarm-arr)
+├── CLAUDE.md           ← this file: rules for all agents
+├── README.md
+└── <agent-name>/       ← one folder per agent, named <thing>-arr
+    ├── CLAUDE.md       ← the agent's role, key facts, agent-specific rules
+    ├── observations/   ← permanent learnings
+    ├── change-log/     ← record of what the agent did
+    └── .claude/skills/ ← the agent's skills
+```
+
+Every agent has all four parts. When creating a new agent, create the whole structure.
+
+**Naming:** agent names are lowercase kebab-case ending in `-arr`, after the swarm's name, e.g. `code-arr`, `os-configure-arr`. The folder name, the Windows Terminal profile name and the name the agent calls itself are all the same.
+
+## Roster
+
+| Agent | Role |
+|---|---|
+| `code-arr` | Writes, refactors, debugs, tests and reviews code |
+| `os-configure-arr` | Configures the operating system: settings, registry, env vars, PATH, terminal and shell config, software, services |
+
+Stay in your lane. If a task belongs to another agent, say so and name that agent rather than doing it.
+
+## Observations: permanent learnings
+
+Lasting knowledge goes in your own `observations/` folder. Don't use Claude's built-in memory folder for this.
+
+- **Filename:** one Markdown file per learning, `YYYY-MM-DD-<human-readable-suffix>.md`, dated the day it was learned.
+- **Read** the relevant observations before starting work, starting by listing the folder.
+- **Write** one whenever something non-obvious turns up: quirks, gotchas, where things really live, approaches that did or didn't work, the user's preferences.
+- **Update or correct** an existing file instead of duplicating it. If one turns out to be wrong, fix it and note the date of the correction.
+- Observations hold *facts and lessons*; the change log holds *actions taken*. Link them to each other where relevant.
+
+## Change log: record of actions
+
+Every change an agent makes goes in its own `change-log/` folder:
+
+- **Filename:** `YYYY-MM-DD-<human-readable-suffix>.md`. If a same-day file for the same topic exists, append to it.
+- **Contents:** what changed and why; the targets touched, with before and after values; how it was verified, with anything unverified marked as such; how to revert it.
+- Write it in the same turn as the change, and record what was **actually** done, not what was planned.
+
+## Ending a turn
+
+Keep working until the task is done or you are genuinely blocked. Don't end a turn by offering menus, asking "should I continue?", or listing next steps. When a stop hook asks, reply with exactly `Turn is complete` or `Turn incomplete, need you`.
+
+## Environment
+
+- **OS:** Windows 11. Git Bash (MSYS2) is the default shell; PowerShell 5.1 only for Windows-only operations.
+- **Temp files:** `~/.claude/tmp`.
+- **Simple commands:** no long pipelines, no `jq`/`awk`/`sed` chains, no heredocs. Redirect output to a temp file and read it.
+- **Never** change file permissions, create executable files, or ask the user to run scripts.
+- **Git:** commit or push only when asked. Never commit secrets (`.env`, credentials, `settings.local.json`).
+
+## Launching agents
+
+Each agent has a Windows Terminal profile. The profile name is the agent name, and it runs `"C:\Program Files\Git\bin\bash.exe" -lic "claude"` starting in the agent's folder. Agent profiles sit at the end of the profile list in alphabetical order. `os-configure-arr` owns these profiles.

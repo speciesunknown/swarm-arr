@@ -1,0 +1,15 @@
+# Agent change logs are machine-specific action records: kept locally, not published
+*/change-log/
+
+# Claude Code per-user local settings (may contain secrets / machine-specific permissions)
+**/.claude/settings.local.json
+
+# Secrets
+.env
+*.env
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
