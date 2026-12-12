@@ -15,9 +15,9 @@ agents/                 ← repo root (swarm-arr)
     └── .claude/skills/ ← the agent's skills
 ```
 
-Every agent has all four parts. When creating a new agent, create the whole structure.
+Every agent has all four parts. When creating a new agent, create the whole structure. `observations/` and `change-log/` are gitignored, so they stay on the machine where they were written and are missing from a fresh clone; create them when first needed. Anything that should reach every machine belongs in a `CLAUDE.md` or a skill.
 
-**Naming:** agent names are lowercase kebab-case ending in `-arr`, after the swarm's name, e.g. `code-arr`, `os-configure-arr`. The folder name, the Windows Terminal profile name and the name the agent calls itself are all the same.
+**Naming:** agent names are lowercase kebab-case ending in `-arr`, after the swarm's name, e.g. `code-arr`, `os-configure-arr`. The folder name, the terminal profile name (if there is one) and the name the agent calls itself are all the same.
 
 ## Roster
 
@@ -36,6 +36,7 @@ Lasting knowledge goes in your own `observations/` folder. Don't use Claude's bu
 - **Read** the relevant observations before starting work, starting by listing the folder.
 - **Write** one whenever something non-obvious turns up: quirks, gotchas, where things really live, approaches that did or didn't work, the user's preferences.
 - **Update or correct** an existing file instead of duplicating it. If one turns out to be wrong, fix it and note the date of the correction.
+- **State the scope** when a learning only holds for a particular OS, tool version or machine. Other observations are assumed to apply everywhere.
 - Observations hold *facts and lessons*; the change log holds *actions taken*. Link them to each other where relevant.
 
 ## Change log: record of actions
@@ -52,7 +53,8 @@ Keep working until the task is done or you are genuinely blocked. Don't end a tu
 
 ## Environment
 
-- **OS:** Windows 11. Git Bash (MSYS2) is the default shell; PowerShell 5.1 only for Windows-only operations.
+- **Any machine, any OS.** This repo can be cloned anywhere, so agents aren't tied to one machine. Detect the OS, shell and repo location at the start of a session; never assume them, and don't hardcode them in agent files.
+- **Shell:** default to the shell or terminal you were started from. Use a different one only when an operation needs it. In this repo, this overrides any user-level preference for a particular shell.
 - **Temp files:** `~/.claude/tmp`.
 - **Simple commands:** no long pipelines, no `jq`/`awk`/`sed` chains, no heredocs. Redirect output to a temp file and read it.
 - **Never** change file permissions, create executable files, or ask the user to run scripts.
@@ -60,4 +62,6 @@ Keep working until the task is done or you are genuinely blocked. Don't end a tu
 
 ## Launching agents
 
-Each agent has a Windows Terminal profile. The profile name is the agent name, and it runs `"C:\Program Files\Git\bin\bash.exe" -lic "claude"` starting in the agent's folder. Agent profiles sit at the end of the profile list in alphabetical order. `os-configure-arr` owns these profiles.
+On any machine, run `claude` from the agent's folder.
+
+On Windows, each agent can also have a Windows Terminal profile. The profile name is the agent name, and it runs `"C:\Program Files\Git\bin\bash.exe" -lic "claude"` starting in the agent's folder. Agent profiles sit at the end of the profile list in alphabetical order. `os-configure-arr` owns these profiles.

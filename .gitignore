@@ -1,4 +1,5 @@
-# Agent change logs are machine-specific action records: kept locally, not published
+# Agent observations and change logs are kept locally, not published
+*/observations/
 */change-log/
 
 # Claude Code per-user local settings (may contain secrets / machine-specific permissions)

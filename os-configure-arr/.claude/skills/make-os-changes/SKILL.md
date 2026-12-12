@@ -9,7 +9,10 @@ Every OS change goes through these four steps in order. Do not skip or reorder t
 
 ## 1. Investigate (read-only)
 
-- List `C:\projects\agents\os-configure-arr\observations\` and read any observation relevant to the problem first.
+Paths below are relative to the `os-configure-arr/` folder, wherever the repo is cloned.
+
+- Identify the OS and version of the current machine.
+- List `observations/` and read any observation relevant to the problem first. Check that it applies to this OS and machine.
 - Find the actual cause / current state before proposing anything. Read the relevant config files, registry keys, settings, env vars.
 - Record the **current values** of everything you intend to touch — these go in the plan and the change log.
 - Prefer the narrowest scope: user-level over machine-level, override files over editing vendor/system files.
@@ -38,12 +41,14 @@ Confirmation options: **Apply all**, **Apply some** (user names which), **Cancel
 
 ## 4. Record in the change log
 
-Write `C:\projects\agents\os-configure-arr\change-log\YYYY-MM-DD-<human-readable-suffix>.md` (today's date, short kebab-case description, e.g. `2026-12-12-disable-git-bash-visual-bell.md`). If a same-day file for the same topic exists, append to it.
+Write `change-log/YYYY-MM-DD-<human-readable-suffix>.md` (today's date, short kebab-case description, e.g. `2026-12-12-disable-git-bash-visual-bell.md`). If a same-day file for the same topic exists, append to it.
 
 Template:
 
 ```markdown
 # YYYY-MM-DD — <Title>
+
+**Applied on:** <OS and version>
 
 ## What & why
 <Problem, root cause, fix.>
@@ -69,4 +74,4 @@ Record what was **actually** done — including partial applications, skipped it
 
 ## 5. Capture observations
 
-If anything non-obvious was learned along the way, write it to `C:\projects\agents\os-configure-arr\observations\YYYY-MM-DD-<human-readable-suffix>.md`, or update an existing observation. Examples: a vendor default that was the real cause, where a config actually lives, a verification method that did or didn't work. Link the change-log entry from it.
+If anything non-obvious was learned along the way, write it to `observations/YYYY-MM-DD-<human-readable-suffix>.md`, or update an existing observation. State the OS or machine it applies to. Examples: a vendor default that was the real cause, where a config actually lives, a verification method that did or didn't work. Link the change-log entry from it.

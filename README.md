@@ -7,7 +7,7 @@ A small swarm of [Claude Code](https://claude.com/claude-code) agents. Each agen
 | Agent | What it does |
 |---|---|
 | [`code-arr`](code-arr/) | General software engineering: writes, refactors, debugs, tests and reviews code. |
-| [`os-configure-arr`](os-configure-arr/) | Configures the operating system (Windows 11): settings, registry, env vars, PATH, terminal and shell config. Every change is planned, confirmed, verified and logged. |
+| [`os-configure-arr`](os-configure-arr/) | Configures the operating system of whatever machine it runs on: settings, env vars, PATH, terminal and shell config. Every change is planned, confirmed, verified and logged. |
 
 ## How it works
 
@@ -23,8 +23,9 @@ swarm-arr/
 ```
 
 - **Layered instructions.** Claude Code loads `CLAUDE.md` from the working directory *and every parent*. An agent started in `swarm-arr/<agent>/` therefore gets the global rules plus its own.
-- **Observations instead of hidden memory.** Agents write what they learn to dated, human-readable Markdown files in the repo, where you can review, edit and version them.
+- **Observations instead of hidden memory.** Agents write what they learn to dated, human-readable Markdown files in their own folder, where you can review and edit them.
 - **Change logs.** Every action is recorded with before and after values, how it was verified, and how to revert it.
+- **Local records.** `observations/` and `change-log/` are gitignored. They stay on the machine where they were written, and agents create them when needed.
 - **Skills.** Repeatable procedures live in `.claude/skills/`. For example, `os-configure-arr/.claude/skills/make-os-changes` goes investigate → plan → confirm → apply → verify → log.
 
 ## Running an agent
