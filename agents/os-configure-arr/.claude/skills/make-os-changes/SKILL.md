@@ -9,7 +9,7 @@ Every OS change goes through these four steps in order. Do not skip or reorder t
 
 ## 1. Investigate (read-only)
 
-Paths below are relative to the `os-configure-arr/` folder, wherever the repo is cloned.
+Paths below are relative to the `agents/os-configure-arr/` folder, wherever the repo is cloned.
 
 - Identify the OS and version of the current machine.
 - List `observations/` and read any observation relevant to the problem first. Check that it applies to this OS and machine.

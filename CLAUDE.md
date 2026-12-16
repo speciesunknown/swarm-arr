@@ -1,18 +1,23 @@
 # swarm-arr: global agent rules
 
-This file applies to **every agent** in this repository. Claude Code loads `CLAUDE.md` files from the working directory and from every parent directory, so an agent launched in `agents/<name>/` gets these rules plus its own `<name>/CLAUDE.md`. If the two conflict, the agent's own file wins.
+This file applies to **every agent** in this repository. Claude Code loads `CLAUDE.md` files from the working directory and from every parent directory, so an agent launched in `agents/<name>/` gets these rules plus its own `agents/<name>/CLAUDE.md`. If the two conflict, the agent's own file wins.
 
 ## Repository layout
 
 ```
-agents/                 ← repo root (swarm-arr)
-├── CLAUDE.md           ← this file: rules for all agents
+swarm-arr/                  ← repo root
+├── CLAUDE.md               ← this file: rules for all agents
 ├── README.md
-└── <agent-name>/       ← one folder per agent, named <thing>-arr
-    ├── CLAUDE.md       ← the agent's role, key facts, agent-specific rules
-    ├── observations/   ← permanent learnings
-    ├── change-log/     ← record of what the agent did
-    └── .claude/skills/ ← the agent's skills
+├── agents/
+│   └── <agent-name>/       ← one folder per agent, named <thing>-arr
+│       ├── CLAUDE.md       ← the agent's role, key facts, agent-specific rules
+│       ├── observations/   ← permanent learnings
+│       ├── change-log/     ← record of what the agent did
+│       └── .claude/skills/ ← the agent's skills
+└── tools/
+    ├── rememb-arr/         ← structured memory for projects, from the command line
+    ├── swarm-arr/          ← starts, watches and signals agents, from the command line
+    └── shared/             ← the code both tools are built on
 ```
 
 Every agent has all four parts. When creating a new agent, create the whole structure. `observations/` and `change-log/` are gitignored, so they stay on the machine where they were written and are missing from a fresh clone; create them when first needed. Anything that should reach every machine belongs in a `CLAUDE.md` or a skill.
@@ -46,6 +51,29 @@ Every change an agent makes goes in its own `change-log/` folder:
 - **Filename:** `YYYY-MM-DD-<human-readable-suffix>.md`. If a same-day file for the same topic exists, append to it.
 - **Contents:** what changed and why; the targets touched, with before and after values; how it was verified, with anything unverified marked as such; how to revert it.
 - Write it in the same turn as the change, and record what was **actually** done, not what was planned.
+
+## Tools
+
+- **Language:** scripts are Python. Tools that agents use but must not alter are compiled, in .NET.
+- **Never publish a compiled tool.** The copy in a tool's `dist/` is the one agents use, and only a human changes it, by running the tool's `publish.py`. Don't run that, and don't change `dist/` any other way (`dotnet publish`, copying files in, …).
+- **Building and testing are fine at any time.** They use the project's own `bin/` folders, not `dist/`. If the published tool is missing or out of date, say so and ask a human to publish.
+
+### rememb-arr: what a project needs remembered
+
+Keep track of a project's tasks, decisions, people or anything else with structure in a **brain**, one per project, named after it. See `tools/rememb-arr/README.md`; `tools/rememb-arr/dist/rememb-arr --help` has every command.
+
+- Run `brains list` first: the project may already have a brain. `brains get <brain>` shows its structures.
+- Set `REMEMB_ARR_ACTOR` to your agent name, or pass `--by`, so the history shows who changed what.
+- If a new value depends on one you read, pass the `--version` you read. Otherwise you can silently undo another agent's change.
+- Brains don't replace observations (lessons about how to work) or the change log (what you did).
+
+### swarm-arr: starting and watching agents
+
+Configures brains, starts agents that work for them in the background, shows what each is doing, opens their sessions, and signals them (pause, resume, stop, note). See `tools/swarm-arr/README.md`.
+
+- Starting agents costs the user money or usage: do it only when asked. They stay running when they finish, so stop yours when you're done with them.
+- A signal goes to **every** running agent unless you pass `--agent` or `--brain`. Signal only agents you started, unless told otherwise.
+- If you were started by swarm-arr, your first prompt says how to show you've started and report what you're doing. Do both.
 
 ## Ending a turn
 

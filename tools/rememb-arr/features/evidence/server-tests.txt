@@ -1,0 +1,27 @@
+== stress_start
+ok    cold starts: 10 rounds of 32 agents, one server each time; slowest round took 1.7s [33s]
+ok    stopping: 320 changes while the server was stopped 10 times, each saved once [13s]
+ok    idling: 80 changes across at least 18 servers, each saved once [39s]
+exit 0
+== memory_audit
+                 settled      heap      peak   (MB)
+   500 records      13.6       3.8
+  1000 changes      12.7       2.1      42.9
+  2000 changes      11.4       0.6      36.4
+  3000 changes      11.3       0.6      32.6
+  4000 changes      11.0       0.6      32.3
+  5000 changes      11.1       0.6      32.5
+
+5002 commands served; the brain's file is 4.6 MB
+ok    settled: 12.7 MB (limit 100)
+ok    peak: 42.9 MB (limit 300)
+ok    growth: -0.2 MB (limit 10)
+exit 0
+== stress_linear
+ok    blind writes: 800 writes saved, 0 turned away, one unbroken chain; slowest took 0.8s, median 0.5s [13s]
+ok    control: unguarded counter: 128 additions, count is only 5: the load really does overlap [4s]
+ok    guarded counter: 128 additions, count is 128; 1779 stale writes refused and retried [61s]
+ok    references: 64 races, always one winner: {'use': 28, 'delete': 36} [15s]
+ok    schema changes: 64 schema changes among 64 creates, none lost [2s]
+ok    kills: server killed 30 times: {'saved': 7, 'not saved': 23}, never part of a batch [72s]
+exit 0

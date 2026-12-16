@@ -1,9 +1,18 @@
 # Agent observations and change logs are kept locally, not published
-*/observations/
-*/change-log/
+agents/*/observations/
+agents/*/change-log/
 
 # Claude Code per-user local settings (may contain secrets / machine-specific permissions)
 **/.claude/settings.local.json
+
+# Worktrees that agents work in
+.claude/worktrees/
+
+# Build output
+bin/
+obj/
+dist/
+__pycache__/
 
 # Secrets
 .env

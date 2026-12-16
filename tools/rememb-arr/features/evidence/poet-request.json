@@ -1,0 +1,31 @@
+{
+  "id": 26,
+  "structure": "request",
+  "label": "Fix the bugs in the haikus",
+  "version": 2,
+  "created": "2026-12-12T12:32:47.685412Z",
+  "createdBy": "claude (main session)",
+  "updated": "2026-12-12T12:33:27.947472Z",
+  "updatedBy": "poet",
+  "values": {
+    "title": "Fix the bugs in the haikus",
+    "definition-of-done": "Every requirement on the checklist is fixed in the haiku itself and at 100 percent done. Every haiku changed still has three lines of 5, 7 and 5 syllables. No other haiku is changed. The handover says what was done.",
+    "checklist": [
+      21,
+      22,
+      23,
+      24,
+      25
+    ],
+    "handover": "All five checklist requirements are fixed and at 100 percent.\n- Req 21, Blossom Boats (haiku 13): line 2 is now \"the swift spring river carries\" (7 syllables). Lines 1 and 3 unchanged.\n- Req 22, Tidal Hour (haiku 16): line 2 is now \"leaving a still wet mirror\" (7 syllables). Lines 1 and 3 unchanged.\n- Req 23, Tidal Hour (haiku 16): night tag removed; sea tag kept.\n- Req 24, Midnight Window (haiku 15): sea tag added; moon, solitude and night kept.\n- Req 25, Two Cups (haiku 18): comma added after \"warm\"; nothing else changed.\nAll changed haikus still have lines of 5, 7 and 5 syllables. No other haiku was touched."
+  },
+  "labels": {
+    "checklist": {
+      "21": "Blossom Boats: line 2 is a syllable short",
+      "22": "Tidal Hour: line 2 is a syllable short",
+      "23": "Tidal Hour: wrong tag",
+      "24": "Midnight Window: missing tag",
+      "25": "Two Cups: run-on second line"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "slug": "poet",
+  "name": "Poet",
+  "description": "A poet's memory: the haikus it has written",
+  "created": "2026-12-12T12:16:08.584274Z",
+  "structures": [
+    {
+      "slug": "haiku",
+      "name": "Haiku",
+      "description": "",
+      "version": 1,
+      "displayField": "title",
+      "records": 10,
+      "fields": [
+        {
+          "slug": "title",
+          "name": "Title",
+          "type": "Text",
+          "required": true,
+          "order": 0
+        },
+        {
+          "slug": "prose",
+          "name": "Prose",
+          "type": "Text",
+          "required": true,
+          "order": 1
+        },
+        {
+          "slug": "tags",
+          "name": "Tags",
+          "type": "References",
+          "required": false,
+          "order": 2,
+          "target": "tag"
+        }
+      ]
+    },
+    {
+      "slug": "tag",
+      "name": "Tag",
+      "description": "",
+      "version": 1,
+      "displayField": "name",
+      "records": 10,
+      "fields": [
+        {
+          "slug": "name",
+          "name": "Name",
+          "type": "Text",
+          "required": true,
+          "order": 0
+        }
+      ]
+    }
+  ]
+}

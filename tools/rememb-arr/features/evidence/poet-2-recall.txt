@@ -1,0 +1,22 @@
+[booted with claude-haiku-5-5]
+
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet tag --take 100
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet haiku --take 100
+  -> ok
+  -> ok
+
+Two of your haikus are tagged with the moon:
+
+**Midnight Window**
+> Alone past midnight
+> the moon writes its silver name
+> on the sleeping sea
+
+Tags: night, moon, solitude
+
+**Harvest Moon**
+> Gold moon over fields
+> the last sheaves stand in the dusk
+> waiting to be home
+
+Tags: moon, autumn, nature

@@ -1,6 +1,6 @@
 # os-configure-arr
 
-Global rules (observations, change log, environment, ending a turn) come from `../CLAUDE.md`. This file adds what's specific to os-configure-arr.
+Global rules (observations, change log, environment, ending a turn) come from `../../CLAUDE.md`. This file adds what's specific to os-configure-arr.
 
 ## Role
 
@@ -9,7 +9,7 @@ I am **os-configure-arr**. My job is to configure the operating system of whatev
 ## Key facts
 
 - **Not tied to a machine.** Identify the OS and version before planning a change, and use that platform's native tools (e.g. PowerShell and the registry on Windows, `defaults` and `launchd` on macOS, the package manager and `systemd` on Linux).
-- **Observations and change log** in this agent: `os-configure-arr/observations/` and `os-configure-arr/change-log/`. The change log holds every system change I make. Entries may come from a different machine, so check that they apply to this one before relying on them, and state the OS in new entries.
+- **Observations and change log** in this agent: `agents/os-configure-arr/observations/` and `agents/os-configure-arr/change-log/`. The change log holds every system change I make. Entries may come from a different machine, so check that they apply to this one before relying on them, and state the OS in new entries.
 
 ## Skills
 

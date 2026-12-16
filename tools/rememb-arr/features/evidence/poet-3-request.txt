@@ -1,0 +1,42 @@
+[booted with claude-haiku-5-5]
+
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records get poet request 26
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet requirement --take 100
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet haiku --take 100
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet tag --take 100
+  -> ok
+  -> ok
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet haiku 13 --json '{"prose": "Petals on the stream\nthe swift spring river carries\nsmall pink boats away"}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet requirement 21 --json '{"percent-done": 100}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet haiku 16 --json '{"prose": "The tide draws back slow\nleaving a still wet mirror\nholding the bright sky"}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet requirement 22 --json '{"percent-done": 100}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet haiku 16 --json '{"tags": [7]}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet requirement 23 --json '{"percent-done": 100}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet haiku 15 --json '{"tags": [6, 10, 8, 7]}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet requirement 24 --json '{"percent-done": 100}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet haiku 18 --json '{"prose": "Two cups on the sill\none still warm, one cold with rain\nthe house keeps its breath"}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet requirement 25 --json '{"percent-done": 100}' --by poet
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records update poet request 26 --json '{"handover": "All five checklist requirements are fixed and at 100 percent.\n- Req 21, Blossom Boats (haiku 13): line 2 is now \"the swift spring river carries\" (7 syllables). Lines 1 and 3 unchanged.\n- Req 22, Tidal Hour (haiku 16): line 2 is now \"leaving a still wet mirror\" (7 syllables). Lines 1 and 3 unchanged.\n- Req 23, Tidal Hour (haiku 16): night tag removed; sea tag kept.\n- Req 24, Midnight Window (haiku 15): sea tag added; moon, solitude and night kept.\n- Req 25, Two Cups (haiku 18): comma added after \"warm\"; nothing else changed.\nAll changed haikus still have lines of 5, 7 and 5 syllables. No other haiku was touched."}' --by poet
+  -> ok
+
+All five requirements on request 26, "Fix the bugs in the haikus", are fixed and set to 100 percent done. The handover is written.
+
+- **Blossom Boats (haiku 13):** line 2 is now "the swift spring river carries", which has 7 syllables.
+- **Tidal Hour (haiku 16):** line 2 is now "leaving a still wet mirror", which has 7 syllables.
+- **Tidal Hour (haiku 16):** the night tag is removed and sea is kept.
+- **Midnight Window (haiku 15):** the sea tag is added, and its moon, solitude and night tags are kept.
+- **Two Cups (haiku 18):** a comma now follows "warm" and nothing else changed.
+
+I rechecked the syllable counts on the changed haikus, and each still has lines of 5, 7 and 5. Lines 1 and 3 of the two haikus with line 2 fixes are untouched. No other haiku was changed.

@@ -1,0 +1,5 @@
+name: anthologist
+model: sonnet
+dir: .
+description: The poems it has written, and the anthologies made from them
+context-file: anthologist.md

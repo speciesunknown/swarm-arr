@@ -1,0 +1,83 @@
+{
+  "structure": "requirement",
+  "total": 5,
+  "skip": 0,
+  "take": 50,
+  "records": [
+    {
+      "id": 21,
+      "structure": "requirement",
+      "label": "Blossom Boats: line 2 is a syllable short",
+      "version": 2,
+      "created": "2026-12-12T12:32:46.741559Z",
+      "createdBy": "claude (main session)",
+      "updated": "2026-12-12T12:33:12.432785Z",
+      "updatedBy": "poet",
+      "values": {
+        "title": "Blossom Boats: line 2 is a syllable short",
+        "description": "Haiku 13. \"the spring river carries\" has 6 syllables; it needs 7. Keep the meaning, and leave lines 1 and 3 alone.",
+        "percent-done": 100
+      }
+    },
+    {
+      "id": 22,
+      "structure": "requirement",
+      "label": "Tidal Hour: line 2 is a syllable short",
+      "version": 2,
+      "created": "2026-12-12T12:32:46.764001Z",
+      "createdBy": "claude (main session)",
+      "updated": "2026-12-12T12:33:16.324739Z",
+      "updatedBy": "poet",
+      "values": {
+        "title": "Tidal Hour: line 2 is a syllable short",
+        "description": "Haiku 16. \"leaving a wet mirror\" has 6 syllables; it needs 7. Keep the meaning, and leave lines 1 and 3 alone.",
+        "percent-done": 100
+      }
+    },
+    {
+      "id": 23,
+      "structure": "requirement",
+      "label": "Tidal Hour: wrong tag",
+      "version": 2,
+      "created": "2026-12-12T12:32:46.764407Z",
+      "createdBy": "claude (main session)",
+      "updated": "2026-12-12T12:33:19.343477Z",
+      "updatedBy": "poet",
+      "values": {
+        "title": "Tidal Hour: wrong tag",
+        "description": "Haiku 16 is tagged night, but it describes a bright sky. Remove the night tag and keep sea.",
+        "percent-done": 100
+      }
+    },
+    {
+      "id": 24,
+      "structure": "requirement",
+      "label": "Midnight Window: missing tag",
+      "version": 2,
+      "created": "2026-12-12T12:32:46.764617Z",
+      "createdBy": "claude (main session)",
+      "updated": "2026-12-12T12:33:22.442686Z",
+      "updatedBy": "poet",
+      "values": {
+        "title": "Midnight Window: missing tag",
+        "description": "Haiku 15 ends \"on the sleeping sea\" but is not tagged sea. Add the sea tag and keep its other tags.",
+        "percent-done": 100
+      }
+    },
+    {
+      "id": 25,
+      "structure": "requirement",
+      "label": "Two Cups: run-on second line",
+      "version": 2,
+      "created": "2026-12-12T12:32:46.766530Z",
+      "createdBy": "claude (main session)",
+      "updated": "2026-12-12T12:33:25.268147Z",
+      "updatedBy": "poet",
+      "values": {
+        "title": "Two Cups: run-on second line",
+        "description": "Haiku 18. \"one still warm one cold with rain\" needs a comma after \"warm\". Change nothing else.",
+        "percent-done": 100
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+name: karen
+model: opus
+dir: .
+description: The customer in the limerick stress test. Nobody starts an agent for it; a person (or the main session) sends its mail by hand.

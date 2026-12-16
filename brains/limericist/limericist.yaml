@@ -1,0 +1,6 @@
+name: limericist
+model: opus
+dir: .
+shared: [commission/limerick]
+description: What it has learned about writing limericks
+context-file: limericist.md

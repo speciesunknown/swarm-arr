@@ -1,0 +1,59 @@
+[booted with claude-haiku-5-5]
+
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe structures create poet tag --field "Name:Text:required"
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe structures create poet haiku --field "Title:Text:required" --field "Prose:Text:required" --field "Tags:References:tag" --display-field title
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records create poet tag --json '[{"name":"nature"},{"name":"autumn"},{"name":"winter"},{"name":"spring"},{"name":"summer"},{"name":"night"},{"name":"sea"},{"name":"solitude"},{"name":"rain"},{"name":"moon"}]'
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records create poet haiku --json '[{"title":"Falling Leaves","prose":"Red leaves let go now\nthe old oak sighs in the wind\nand the year grows thin","tags":"@autumn,@nature"},{"title":"First Snow","prose":"Quiet white blanket\nthe garden forgets its names\nunder winter hush","tags":"@winter,@nature,@solitude"},{"title":"Blossom Boats","prose":"Petals on the stream\nthe spring river carries\nsmall pink boats away","tags":"@spring,@nature"},{"title":"Heat Shimmer","prose":"Noon sun on the road\nthe cicadas hum their long\nsummer song of heat","tags":"@summer,@nature"},{"title":"Midnight Window","prose":"Alone past midnight\nthe moon writes its silver name\non the sleeping sea","tags":"@night,@moon,@solitude"},{"title":"Tidal Hour","prose":"The tide draws back slow\nleaving a wet mirror\nholding the bright sky","tags":"@sea,@night"},{"title":"Rain on Tin","prose":"Rain drums on tin roofs\neach drop a small silver bell\ncounting the wet hours","tags":"@rain,@solitude"},{"title":"Two Cups","prose":"Two cups on the sill\none still warm one cold with rain\nthe house keeps its breath","tags":"@solitude,@rain"},{"title":"Gull Over Gray Water","prose":"A gull tilts and turns\ncutting the gray morning sea\nwith its single cry","tags":"@sea,@nature"},{"title":"Harvest Moon","prose":"Gold moon over fields\nthe last sheaves stand in the dusk\nwaiting to be home","tags":"@moon,@autumn,@nature"}]'
+  -> refused: Exit code 1
+{
+  "errors": [
+    {
+      "path": "[0].values.tags",
+      "message": "0 records are labelled 'autumn,@nature'",
+      "field": "tags",
+      "rule": "reference"
+    }
+  ]
+}
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records create poet haiku --json '[{"title":"Falling Leaves","prose":"Red leaves let go now\nthe old oak sighs in the wind\nand the year grows thin","tags":["autumn","nature"]},{"title":"First Snow","prose":"Quiet white blanket\nthe garden forgets its names\nunder winter hush","tags":["winter","nature","solitude"]},{"title":"Blossom Boats","prose":"Petals on the stream\nthe spring river carries\nsmall pink boats away","tags":["spring","nature"]},{"title":"Heat Shimmer","prose":"Noon sun on the road\nthe cicadas hum their long\nsummer song of heat","tags":["summer","nature"]},{"title":"Midnight Window","prose":"Alone past midnight\nthe moon writes its silver name\non the sleeping sea","tags":["night","moon","solitude"]},{"title":"Tidal Hour","prose":"The tide draws back slow\nleaving a wet mirror\nholding the bright sky","tags":["sea","night"]},{"title":"Rain on Tin","prose":"Rain drums on tin roofs\neach drop a small silver bell\ncounting the wet hours","tags":["rain","solitude"]},{"title":"Two Cups","prose":"Two cups on the sill\none still warm one cold with rain\nthe house keeps its breath","tags":["solitude","rain"]},{"title":"Gull Over Gray Water","prose":"A gull tilts and turns\ncutting the gray morning sea\nwith its single cry","tags":["sea","nature"]},{"title":"Harvest Moon","prose":"Gold moon over fields\nthe last sheaves stand in the dusk\nwaiting to be home","tags":["moon","autumn","nature"]}]'
+  -> refused: Exit code 1
+{
+  "errors": [
+    {
+      "path": "[0].values.tags",
+      "message": "expected a list of different record IDs, or @labels",
+      "field": "tags",
+      "rule": "reference"
+    }
+  ]
+}
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records create poet haiku --json '[{"title":"Falling Leaves","prose":"Red leaves let go now\nthe old oak sighs in the wind\nand the year grows thin","tags":["@autumn","@nature"]},{"title":"First Snow","prose":"Quiet white blanket\nthe garden forgets its names\nunder winter hush","tags":["@winter","@nature","@solitude"]},{"title":"Blossom Boats","prose":"Petals on the stream\nthe spring river carries\nsmall pink boats away","tags":["@spring","@nature"]},{"title":"Heat Shimmer","prose":"Noon sun on the road\nthe cicadas hum their long\nsummer song of heat","tags":["@summer","@nature"]},{"title":"Midnight Window","prose":"Alone past midnight\nthe moon writes its silver name\non the sleeping sea","tags":["@night","@moon","@solitude"]},{"title":"Tidal Hour","prose":"The tide draws back slow\nleaving a wet mirror\nholding the bright sky","tags":["@sea","@night"]},{"title":"Rain on Tin","prose":"Rain drums on tin roofs\neach drop a small silver bell\ncounting the wet hours","tags":["@rain","@solitude"]},{"title":"Two Cups","prose":"Two cups on the sill\none still warm one cold with rain\nthe house keeps its breath","tags":["@solitude","@rain"]},{"title":"Gull Over Gray Water","prose":"A gull tilts and turns\ncutting the gray morning sea\nwith its single cry","tags":["@sea","@nature"]},{"title":"Harvest Moon","prose":"Gold moon over fields\nthe last sheaves stand in the dusk\nwaiting to be home","tags":["@moon","@autumn","@nature"]}]'
+  -> ok
+$ C:/projects/swarm-arr/tools/rememb-arr/dist/rememb-arr.exe records list poet haiku --take 50 --sort title
+  -> ok
+
+Все 10 хайку сохранены в мозге `poet`, и при проверке у каждого нашлись свои теги.
+
+**Структуры:**
+- **tag**: поле `name` (обязательное). Создано 10 тегов: nature, autumn, winter, spring, summer, night, sea, solitude, rain, moon.
+- **haiku**: поля `title` (обязательное), `prose` (обязательное, три строки) и `tags`, связь «многие ко многим» с тегами.
+
+**Хайку и теги:**
+
+| Название | Теги |
+|---|---|
+| Falling Leaves | autumn, nature |
+| First Snow | winter, nature, solitude |
+| Blossom Boats | spring, nature |
+| Heat Shimmer | summer, nature |
+| Midnight Window | night, moon, solitude |
+| Tidal Hour | sea, night |
+| Rain on Tin | rain, solitude |
+| Two Cups | solitude, rain |
+| Gull Over Gray Water | sea, nature |
+| Harvest Moon | moon, autumn, nature |
+
+Теги переиспользуются: nature встречается в шести хайку, solitude в четырёх. Проверка через `records list` вернула `total: 10`, и у каждой записи сохранились все её теги.

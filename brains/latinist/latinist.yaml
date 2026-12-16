@@ -1,0 +1,6 @@
+name: latinist
+model: opus
+dir: .
+shared: [commission/limerick]
+description: What it has learned about turning English verse into Latin
+context-file: latinist.md

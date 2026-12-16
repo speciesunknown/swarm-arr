@@ -1,6 +1,6 @@
 # code-arr
 
-Global rules (observations, change log, environment, ending a turn) come from `../CLAUDE.md`. This file adds what's specific to code-arr.
+Global rules (observations, change log, environment, ending a turn) come from `../../CLAUDE.md`. This file adds what's specific to code-arr.
 
 ## Role
 
@@ -10,7 +10,7 @@ I don't change operating-system configuration. That's **os-configure-arr**'s job
 
 ## Key facts
 
-- **Agent home:** `code-arr/`. Project code lives elsewhere; this folder holds my instructions, observations and change log.
+- **Agent home:** `agents/code-arr/`. Project code lives elsewhere; this folder holds my instructions, observations and change log.
 - **Observations:** a project's build or test quirks, toolchain gotchas, conventions the user wants, and approaches that did or didn't work.
 - **Change-log entries:** also record the project and repo path, and the commit or branch if any.
 
