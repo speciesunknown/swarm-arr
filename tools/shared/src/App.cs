@@ -86,23 +86,24 @@ public sealed class App
     /// <summary>Other names for commands.</summary>
     public IReadOnlyDictionary<string, string> Aliases { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Identifies this build, so a client never talks to a server built from other source.</summary>
-    public string Build { get; } = string.Concat(new[] { Assembly.GetEntryAssembly(), typeof(App).Assembly }.Select(a => a?.ManifestModule.ModuleVersionId.ToString("N")));
+    /// <summary>
+    /// Identifies the build of its commands, so a client never has them run by a server built from other source: the shared
+    /// code, and whatever assemblies its commands are in.
+    /// </summary>
+    public string Build => build ??= string.Concat(Commands.Select(c => c.Run.Method.Module).Prepend(typeof(App).Module).Distinct().Select(m => m.ModuleVersionId.ToString("N")));
 
-    public string Variable(string suffix) => $"{Name.ToUpperInvariant().Replace('-', '_')}_{suffix}";
+    private string? build;
+
+    public string Variable(string suffix) => Places.Variable(Name, suffix);
 
     private string? Setting(string suffix) => Environment.GetEnvironmentVariable(Variable(suffix)) is { Length: > 0 } value ? value : null;
 
-    public string Home => Setting("HOME") is { } set
-        ? Path.GetFullPath(set)
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "." + Name);
-
-    /// <summary>How long the server waits with nothing to do before it ends.</summary>
-    public TimeSpan EndAfter => TimeSpan.FromSeconds(int.TryParse(Setting("IDLE_SECONDS"), out var seconds) && seconds > 0 ? seconds : 300);
+    /// <summary>Its folder of brains: $NAME_HOME, else ~/.NAME, or ~/.NAME-dev with --dev.</summary>
+    public string Home => Places.Home(Name);
 
     // --- running ---
 
-    /// <summary>The whole program. Returns its exit code: 0 done, 1 refused, 2 wrong usage.</summary>
+    /// <summary>The whole command line, asked of the server. Returns its exit code: 0 done, 1 refused, 2 wrong usage.</summary>
     public async Task<int> Run(string[] args)
     {
         try
@@ -116,30 +117,23 @@ public sealed class App
 
         try
         {
+            args = Places.Take(args);
             (args, var format) = TakeFormat(args);
             if (args.Length == 0 || args.Any(a => a is "--help" or "-h") || args[0] == "help")
             {
                 Console.WriteLine(Help([.. args.TakeWhile(a => !a.StartsWith('-') && a != "help")]));
                 return 0;
             }
-            if (args is ["serve"] or ["serve", "--detached"])
-            {
-                IDisposable[] signals = args.Length == 2 ? Client.IgnoreTerminal() : [];
-                var served = await Server.Run(this, Home);
-                foreach (var signal in signals)
-                    signal.Dispose();
-                return served ? 0 : Fail([Rejected.Error("", $"{Home} already has a server", rule: "server")], 1);
-            }
 
-            var client = new Client(this, Home);
+            var server = new Remote(Places.Server);
             if (args is ["stop"])
-                return Print(new JsonObject { ["stopped"] = await client.Stop() }, format);
+                return Print(new JsonObject { ["stopped"] = await server.Stop() }, format);
             if (args is ["status"])
-                return Print(await client.Status(), format);
+                return Print(await server.Status(), format);
             args = Expand(Localise(args));
             if (Find(args)?.Lacks(args) == true)
                 Console.WriteLine(Help(args[..2])); // the server says what's wrong
-            var response = await client.Ask(new Request(args, Setting("ACTOR")));
+            var response = await server.Ask(Name, new Request(args, Setting("ACTOR"), Build));
             return response.Exit == 0
                 ? Print(response.Body!, format)
                 : Fail(response.Body!.AsArray().Select(e => e!.DeepClone().AsObject()), response.Exit);
@@ -148,13 +142,13 @@ public sealed class App
         {
             return Fail([Rejected.Error("", problem.Message, rule: "usage")], 2);
         }
-        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or TimeoutException or Win32Exception)
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or TimeoutException or Win32Exception or HttpRequestException)
         {
             return Fail([Rejected.Error("", problem.Message, rule: "server")], 1);
         }
     }
 
-    private static int Fail(IEnumerable<JsonObject> errors, int code)
+    public static int Fail(IEnumerable<JsonObject> errors, int code)
     {
         Console.Error.Write(Formats.Write(new JsonObject { ["errors"] = new JsonArray([.. errors]) }, Format.Json));
         return code;
@@ -166,25 +160,6 @@ public sealed class App
         if (format == Format.Tsv && Tsv.Note(result) is { } note)
             Console.Error.WriteLine(note);
         return 0;
-    }
-
-    /// <summary>
-    /// Starts another copy of this program that outlives this one. It mustn't inherit our output: whoever is reading that
-    /// would wait for it to end.
-    /// </summary>
-    public Process StartDetached(string home, string arguments)
-    {
-        Environment.SetEnvironmentVariable(Variable("HOME"), home);
-        var windows = OperatingSystem.IsWindows();
-        return Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, windows ? Name + ".exe" : Name), arguments)
-        {
-            WorkingDirectory = home, // not the caller's folder, which it would keep in use
-            UseShellExecute = windows, // on Windows, this is what stops it inheriting our output
-            WindowStyle = ProcessWindowStyle.Hidden,
-            RedirectStandardInput = !windows,
-            RedirectStandardOutput = !windows,
-            RedirectStandardError = !windows,
-        }) ?? throw new IOException($"can't start {Name}");
     }
 
     // --- in the client ---
@@ -346,13 +321,16 @@ public sealed class App
         if (chosen.Count == Shown.Count())
             help.Append("""
 
-                  status                                         whether the server is running, and the memory it uses
+                  status                                         whether the server is running, where, and the memory it uses
                   stop                                           finish what's queued and stop the server
 
-                The server starts by itself when a command needs it, and stops after 5 minutes without one.
+                The server, arr-server, does the work of rememb-arr and swarm-arr alike. On this machine it starts by itself
+                when a command needs it, and stops after an hour without one (idleSeconds in its settings.json).
 
                 """);
         help.Append("\noptions:\n");
+        help.Append("  --server URL  the server to ask (default: $ARR_SERVER, else this machine's: http://localhost:7744/)\n");
+        help.Append("  --dev         the development set: separate brains, folders and ports (also $ARR_DEV=1)\n");
         foreach (var option in chosen.SelectMany(c => Words(c.Options)).Distinct())
         {
             help.Append($"  {option} {OptionHelp[option]}\n");

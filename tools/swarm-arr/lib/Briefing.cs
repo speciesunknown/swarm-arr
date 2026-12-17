@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Arr;
 
 namespace SwarmArr;
 
@@ -29,16 +30,16 @@ public static class Briefing
     {
         var id = Store.Id(record);
         var brain = Store.Text(record, "brain")!;
-        var swarm = Memory.ForBash(Environment.ProcessPath!);
+        var swarm = Memory.ForBash(Places.Executable(Cli.App.Name));
         var memory = Memory.ForBash(Memory.Executable);
         var actor = $"{brain} (agent {id})";
-        var environment = new Dictionary<string, string>
+        // This server, and its folders: if it stops, the agent's commands start the same one again.
+        var environment = Places.ForChildren(Inside.Url ?? throw new InvalidOperationException("only the server starts agents"), [Cli.App.Name, Memory.Tool]);
+        foreach (var (key, value) in new Dictionary<string, string>
         {
             ["REMEMB_ARR_ACTOR"] = actor, ["SWARM_ARR_ACTOR"] = actor, ["REMEMB_ARR_FORMAT"] = "yaml", ["SWARM_ARR_FORMAT"] = "yaml", // what it's told to expect
-            ["SWARM_ARR_HOME"] = Cli.App.Home,
-        };
-        if (Environment.GetEnvironmentVariable("REMEMB_ARR_HOME") is { Length: > 0 } home)
-            environment["REMEMB_ARR_HOME"] = Path.GetFullPath(home);
+        })
+            environment[key] = value;
         return new Job($"{brain}-{id}", Store.Text(record, "model")!, Store.Text(record, "dir")!, folder, output,
             Instructions(id, brain, Store.Text(record, "context"), output, shared, others, swarm, memory), Prompt(id, record, swarm),
             [$"{swarm} agents hello {id}", $"{swarm} agents report {id}", .. MailCommands.Select(c => $"{swarm} mail {c} {brain}"), $"{memory} --help", .. shared.Prepend(brain).SelectMany(Allowed).Select(c => $"{memory} {c}")],

@@ -19,7 +19,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CLI = Path(__file__).resolve().parents[1] / "src/bin/Release/net9.0" / ("rememb-arr.exe" if os.name == "nt" else "rememb-arr")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import testing  # noqa: E402
+
+CLI = testing.built("rememb-arr")
+SERVER = testing.built("arr-server")
 RECORDS = 500
 SETTLE_SECONDS = 8  # the server hands memory back 5 seconds after the last command
 MEGABYTE = 1024 * 1024
@@ -72,7 +76,8 @@ def main():
         parser.error("it takes at least 3 rounds to see whether memory climbs")
 
     with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(args.workers) as pool:
-        os.environ["REMEMB_ARR_HOME"] = home
+        os.environ.clear()
+        os.environ.update(testing.isolated(home) | {"REMEMB_ARR_HOME": home})  # its own server, folders and ports
         os.environ["REMEMB_ARR_FORMAT"] = "json"
         try:
             run("brains", "create", "audit", "--structure", "item=Name:Text:required,Body:Text,Count:Int")

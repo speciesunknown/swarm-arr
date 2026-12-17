@@ -14,30 +14,29 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-EXE = ".exe" if os.name == "nt" else ""
-CLI = TESTS.parent / f"src/bin/Release/net9.0/swarm-arr{EXE}"
-MEMORY = TESTS.parents[1] / f"rememb-arr/src/bin/Release/net9.0/rememb-arr{EXE}"
+sys.path.insert(0, str(TESTS.parents[1]))
+import testing  # noqa: E402
+
+CLI = testing.built("swarm-arr")
+MEMORY = testing.built("rememb-arr")
 
 
 class SwarmTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        root = Path(folder.name).resolve()
+        self.root = root = Path(folder.name).resolve()
         self.work = root / "work"
         self.work.mkdir()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SWARM_ARR_", "REMEMB_ARR_"))}
-        self.env |= {
-            "SWARM_ARR_HOME": str(root / "swarm"), "SWARM_ARR_FORMAT": "json", "SWARM_ARR_ACTOR": "tester",
-            "SWARM_ARR_CLAUDE": json.dumps([sys.executable, "-B", str(TESTS / "fake_claude.py")]),
-            "REMEMB_ARR_HOME": str(root / "memory"), "FAKE_CLAUDE": str(root / "claude"),
+        self.env = testing.isolated(root) | {
+            "SWARM_ARR_FORMAT": "json", "SWARM_ARR_ACTOR": "tester",
+            "SWARM_ARR_CLAUDE": json.dumps([sys.executable, "-B", str(TESTS / "fake_claude.py")]), "FAKE_CLAUDE": str(root / "claude"),
         }
         self.addCleanup(self.stop_everything)  # runs before the folder is removed
 
     def stop_everything(self):
         self.run_cli("agents", "signal", "stop")
         self.run_cli("stop")
-        subprocess.run([str(MEMORY), "stop"], env=self.env, capture_output=True)
 
     def run_cli(self, *args, stdin=None):
         return subprocess.run([str(CLI), *map(str, args)], env=self.env, cwd=self.work, capture_output=True, encoding="utf-8", input=stdin)
@@ -95,7 +94,7 @@ class SwarmTest(unittest.TestCase):
         self.assertEqual(self.memory("brains", "get", "poet")["description"], "Already here")
 
     def test_nothing_is_configured_if_the_memory_cannot_be_made(self):
-        self.env["SWARM_ARR_REMEMB_ARR"] = str(self.work / "missing")
+        (self.root / "memory" / "poet.db").mkdir(parents=True)  # where its file would go
         self.assertNotEqual(self.run_cli("brains", "create", "--name", "poet", "--model", "haiku", "--dir", ".").returncode, 0)
         self.assertEqual(self.ok("brains", "list"), [])
 
@@ -379,6 +378,13 @@ class SwarmTest(unittest.TestCase):
         self.assertEqual(started["state"], "starting")
         self.assertEqual([a["agent"] for a in self.ok("agents", "list")], [started["agent"]])
 
+    def test_an_agent_listed_without_a_process_yet_is_starting(self):
+        self.poet()
+        (self.work / "pidless").touch()
+        started = self.ok("agents", "start", "--brain", "poet", "--prompt", "hello")
+        self.assertEqual(started["state"], "starting")
+        self.assertEqual([(a["agent"], a["state"]) for a in self.ok("agents", "list")], [(started["agent"], "starting")])
+
     def attach(self, *args, typed=""):
         return self.run_cli("agents", "attach", *args, stdin=typed)
 
@@ -507,8 +513,8 @@ class SwarmTest(unittest.TestCase):
     # --- the server ---
 
     def test_the_server_starts_and_stops_by_itself(self):
-        self.env["SWARM_ARR_IDLE_SECONDS"] = "2"
-        self.assertEqual(self.ok("status"), {"running": False})
+        testing.configure(self.env, idleSeconds=2)
+        self.assertFalse(self.ok("status")["running"])
         self.poet()
         self.assertTrue(self.ok("status")["running"])
         deadline = time.monotonic() + 15

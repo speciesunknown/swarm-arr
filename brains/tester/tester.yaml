@@ -1,0 +1,6 @@
+name: tester
+model: opus
+dir: C:/projects/teapots
+shared: [teapots]
+description: What the tester has learned about testing graphics and gathering evidence, that would help it next time
+context-file: tester.md

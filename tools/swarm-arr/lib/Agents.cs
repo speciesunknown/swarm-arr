@@ -230,9 +230,9 @@ public static class Agents
             var connector = Store.Text(r, "connector")!;
             if (!known.TryGetValue(connector, out var looks))
                 known[connector] = looks = Connectors.Make(connector).Look();
-            return looks.TryGetValue(session, out var look) ? look
-                : JustStarted(r) ? new Look(Activity.Working) // its connector may not list it yet
-                : new Look(Activity.Ended);
+            var look = looks.TryGetValue(session, out var listed) ? listed : new Look(Activity.Ended);
+            // Its connector may not list it yet, or list it before its process is running.
+            return look.Activity == Activity.Ended && JustStarted(r) ? new Look(Activity.Working) : look;
         }
 
         /// <summary>Started moments ago and hasn't said hello: too soon to call it ended.</summary>

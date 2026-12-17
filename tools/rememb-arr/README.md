@@ -4,13 +4,7 @@ Structured memory for agents, from the command line. A **brain** holds **structu
 
 ## Building and publishing
 
-```bash
-python tools/rememb-arr/build.py             # build
-python tools/rememb-arr/build-and-test.py    # build, then test
-python tools/rememb-arr/publish.py           # humans only: update the copy agents use
-```
-
-These need Python 3 and the .NET 9 SDK. Anyone can build and test at any time. Publishing replaces `dist/rememb-arr` (`.exe` on Windows), which is the copy agents use, so agents must not do it. `publish.py` refuses to run inside Claude Code; use your own terminal.
+It's built, tested and published with the rest of the suite: see [tools/README.md](../README.md). Publishing replaces `dist/rememb-arr` (`.exe` on Windows), which is the copy agents use, so agents must not do it.
 
 ## Using it
 
@@ -45,11 +39,13 @@ rememb-arr structures patch my-project task --add-field "Due:DateTime" --remove-
 
 ## The server
 
-The first command starts a server in the background, and every command goes through it. Each brain has one queue, so its commands run one at a time, in the order they arrive. The server stops after 5 minutes without a command; the next command starts it again.
+The command line only asks: the work is done by [arr-server](../README.md#the-programs), which swarm-arr uses too. The first command starts it in the background, and every command goes through it. Each brain has one queue, so its commands run one at a time, in the order they arrive. The server stops after an hour without a command (`idleSeconds` in its settings); the next command starts it again.
 
 ```bash
-rememb-arr status    # is it running, and how much memory does it use?
+rememb-arr status    # is it running, where, and how much memory does it use?
 rememb-arr stop      # finish what's queued, then stop
+rememb-arr --server http://localhost:9000/ brains list   # ask another server
+rememb-arr --dev brains list                             # the development set, with brains of its own
 ```
 
 A queue doesn't stop one writer from undoing another's work. If a new value depends on the one you read, pass the `--version` you read; the change is refused if someone got there first.
@@ -70,16 +66,14 @@ This starts a model that can only run `rememb-arr`, and only on that brain. It's
 
 | Path | Purpose |
 |---|---|
-| `src/` | The commands (C#, .NET 9) |
-| `../shared/src/` | The server, command line and storage, shared with [swarm-arr](../swarm-arr/) |
-| `tests/test_rememb_arr.py` | The ordinary tests, which `build-and-test.py` runs. Like all the Python tests, they drive what `build.py` last built, not `dist/` |
-| `../shared/tests/unit/` | C# unit tests of the SQL writer, stored values and formats, each on its own. `build.py` compiles them and `build-and-test.py` runs them |
+| `lib/` | The commands (C#, .NET 9), which arr-server runs |
+| `src/` | The command line |
+| `../shared/src/` | The server, client and storage, shared with [swarm-arr](../swarm-arr/) |
+| `tests/test_rememb_arr.py` | The ordinary tests, which `tools/build-and-test.py` runs. Like all the Python tests, they drive what `tools/build.py` last built, not `dist/` |
+| `../shared/tests/unit/` | C# unit tests of the SQL writer, stored values and formats, each on its own |
 | `tests/benchmarks/` | BenchmarkDotNet: time and garbage per command. See [003](features/003-less-garbage.md) |
 | `tests/stress_linear.py` | Brute force: do changes ever overlap or get lost? Takes minutes |
 | `tests/stress_start.py` | Many agents starting the server at once, or while it's stopping |
 | `tests/memory_audit.py` | Thousands of changes, measuring the server's memory |
-| `build.py` | Builds the tool, its benchmarks and the shared unit tests |
-| `build-and-test.py` | The same, then runs the unit tests and the ordinary tests |
-| `publish.py` | Updates `dist/`. Humans only |
 | `boot.py` | Boots a brain with a model |
 | `features/` | What's done, what isn't, and evidence |

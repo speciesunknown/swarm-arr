@@ -1,9 +1,8 @@
-using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO.Pipes;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,13 +10,14 @@ using Microsoft.Data.Sqlite;
 
 namespace Arr;
 
-/// <summary>What the server says first. Again: it's stopping, so ask its successor.</summary>
-public record Hello(string Build, int Pid, bool Again);
+/// <summary>A command line for one tool. Build: the client's build of that tool, if it wants a server of the same build.</summary>
+public record Request(string[] Args, string? Actor, string? Build = null);
 
-public record Request(string[] Args, string? Actor);
-
-/// <summary>Body is the result when Exit is 0, else the list of errors. Again: it wasn't run, because the server is stopping.</summary>
-public record Response(int Exit, JsonNode? Body, bool Again = false);
+/// <summary>
+/// Body is the result when Exit is 0, else the list of errors. Again: it wasn't run, because the server is stopping.
+/// Stale: it wasn't run, because the server is another build of the tool than the one asking.
+/// </summary>
+public record Response(int Exit, JsonNode? Body, bool Again = false, bool Stale = false);
 
 /// <summary>The queue stopped taking work before this was added to it.</summary>
 public class QueueClosed : Exception;
@@ -75,61 +75,59 @@ public sealed class BrainQueue
     }
 }
 
-/// <summary>Messages on the pipe: a four-byte length, then JSON.</summary>
+/// <summary>What goes over HTTP, and how.</summary>
 public static class Wire
 {
-    private const int MaxLength = 256 * 1024 * 1024;
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
-    /// <summary>One pipe per folder of brains. Short, because macOS limits how long a pipe's path can be.</summary>
-    public static string PipeName(App app, string home)
+    public static bool IsLoopbackName(string? host)
     {
-        var path = Path.TrimEndingDirectorySeparator(home);
-        if (OperatingSystem.IsWindows())
-            path = path.ToLowerInvariant();
-        return $"{app.Name}-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..16];
+        if (host is null)
+            return false;
+        var name = host.StartsWith('[') ? host[1..host.IndexOf(']')] : host.Split(':')[0];
+        return name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(name, out var address) && IPAddress.IsLoopback(address));
     }
 
-    public static async Task Send<T>(Stream stream, T message, CancellationToken stop = default)
+    public static bool IsJson(HttpListenerRequest request) => request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) == true;
+
+    public static async Task<string> Read(HttpListenerRequest request)
     {
-        var body = JsonSerializer.SerializeToUtf8Bytes(message);
-        var bytes = new byte[4 + body.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(bytes, body.Length);
-        body.CopyTo(bytes, 4);
-        await stream.WriteAsync(bytes, stop);
-        await stream.FlushAsync(stop);
+        using var reader = new StreamReader(request.InputStream, Encoding.UTF8);
+        return await reader.ReadToEndAsync();
     }
 
-    public static async Task<T> Receive<T>(Stream stream, CancellationToken stop = default)
+    public static Task Json(HttpListenerResponse response, int status, object body) =>
+        Send(response, status, "application/json", body is JsonNode node ? node.ToJsonString() : JsonSerializer.Serialize(body, Options));
+
+    public static async Task Send(HttpListenerResponse response, int status, string type, string text)
     {
-        var header = new byte[4];
-        await stream.ReadExactlyAsync(header, stop);
-        var length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length is < 0 or > MaxLength)
-            throw new IOException("the message is too long");
-        var body = new byte[length];
-        await stream.ReadExactlyAsync(body, stop);
-        return JsonSerializer.Deserialize<T>(body) ?? throw new IOException("the message is empty");
+        var bytes = Encoding.UTF8.GetBytes(text);
+        response.StatusCode = status;
+        response.ContentType = type.StartsWith("text/") || type == "application/json" ? type + "; charset=utf-8" : type;
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes);
+        response.Close();
     }
+
+    public static string Error(string message) => new JsonObject { ["errors"] = new JsonArray(new JsonObject { ["message"] = message }) }.ToJsonString();
 }
 
 /// <summary>
-/// The persistent server: the only process that opens the brains in its folder. Every command that names a brain, reads
-/// included, goes through that brain's queue. Different brains run side by side. It ends after five minutes with nothing
-/// to do (App.EndAfter).
+/// The server: the only process that opens the brains, of every tool it hosts. Every command that names a brain, reads
+/// included, goes through that brain's queue. Different brains run side by side. It answers on this machine only, over
+/// HTTP: POST /api/TOOL runs a command, GET /api/status and POST /api/stop are what they say, and anything else may be
+/// answered by the host program (GraphQL, for one). It ends after the settings' idleSeconds with nothing to do.
 /// </summary>
 public sealed class Server
 {
-    private const int Listeners = 8;
-
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     /// <summary>How long after the last command to hand unused memory back.</summary>
     private static readonly TimeSpan TrimAfter = TimeSpan.FromSeconds(5);
 
-    private readonly App app;
-    private readonly TimeSpan endAfter;
-    private readonly string home;
-    private readonly Library library;
+    private readonly Dictionary<string, (App App, Library Library)> tools;
+    private readonly Func<HttpListenerContext, Task<bool>>? more;
+    private readonly HttpListener listener = new();
     private readonly ConcurrentDictionary<string, Lazy<BrainQueue>> queues = new();
     private readonly ConcurrentDictionary<long, Task> conversations = new();
     private readonly TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,18 +137,20 @@ public sealed class Server
     private long lastCommand = Stopwatch.GetTimestamp();
     private volatile bool stopping;
 
-    private Server(App app, string home)
+    public Uri Url { get; }
+
+    private Server(IEnumerable<App> apps, int port, Func<HttpListenerContext, Task<bool>>? more)
     {
-        this.app = app;
-        endAfter = app.EndAfter;
-        this.home = home;
-        library = new Library(home);
+        tools = apps.ToDictionary(a => a.Name, a => (a, new Library(Directory.CreateDirectory(a.Home).FullName)));
+        this.more = more;
+        Url = Places.Local(port);
+        listener.Prefixes.Add(Url.ToString());
     }
 
-    /// <summary>Serves until told to stop. Returns false at once if this folder already has a server.</summary>
-    public static async Task<bool> Run(App app, string home)
+    /// <summary>Serves until told to stop. Returns the exit code: 1 if the folder already has a server, or the port is taken.</summary>
+    public static async Task<int> Run(IReadOnlyList<App> apps, int? port, Func<HttpListenerContext, Task<bool>>? more = null, bool quiet = false)
     {
-        Directory.CreateDirectory(home);
+        var home = Directory.CreateDirectory(Places.ServerHome).FullName;
         FileStream only;
         try
         {
@@ -158,41 +158,97 @@ public sealed class Server
         }
         catch (IOException)
         {
-            return false;
+            return Fail($"{home} already has a server", "server");
         }
         using (only)
-            await new Server(app, home).Serve();
-        return true;
+        {
+            Server server;
+            try
+            {
+                server = new Server(apps, port ?? Settings.Read().Port, more);
+                server.listener.Start();
+            }
+            catch (Exception problem) when (problem is IOException or HttpListenerException or UnauthorizedAccessException)
+            {
+                return Fail($"can't serve: {problem.Message}", "server");
+            }
+            Inside.Answer = server.Answer;
+            Inside.Help = tool => server.tools[tool].App.Help([]);
+            Inside.Url = server.Url;
+            if (!quiet)
+                Console.WriteLine($"{Places.ServerName}: {server.Url}{(Places.Dev ? " (dev)" : "")}, brains in {string.Join(" and ", server.tools.Values.Select(t => t.App.Home))}; until Ctrl+C or stop");
+            Console.CancelKeyPress += (_, pressed) =>
+            {
+                pressed.Cancel = true;
+                server.stopping = true;
+                server.stopped.TrySetResult();
+            };
+            // Says where it's listening, now that it is: clients here wait for this rather than knock on a closed port.
+            server.said = Path.Combine(home, Remote.Listening);
+            File.WriteAllText(server.said, new JsonObject { ["url"] = server.Url.ToString(), ["pid"] = Environment.ProcessId }.ToJsonString());
+            try
+            {
+                await server.Serve();
+            }
+            finally
+            {
+                File.Delete(server.said);
+            }
+        }
+        return 0;
+    }
+
+    private string? said;
+
+    private static int Fail(string message, string rule)
+    {
+        Console.Error.Write(Formats.Write(new JsonObject { ["errors"] = new JsonArray(Rejected.Error("", message, rule: rule)) }, Format.Json));
+        return 1;
     }
 
     private async Task Serve()
     {
         using var closing = new CancellationTokenSource();
-        var listeners = Enumerable.Range(0, Listeners).Select(_ => Task.Run(() => Listen(closing.Token))).ToList();
-        // Neither a listener nor the idle watch ends early except by failing, and that ends the server.
-        await await Task.WhenAny(listeners.Append(stopped.Task).Append(WatchForIdle(closing.Token)));
+        var listening = Task.Run(Listen, CancellationToken.None);
+        // Neither the listener nor the idle watch ends early except by failing, and that ends the server.
+        await await Task.WhenAny(listening, stopped.Task, WatchForIdle(closing.Token));
+        stopping = true; // from here on, whoever asks is told to ask again, and starts a new server
+        if (said is not null)
+            File.Delete(said); // they wait for this server to end, rather than knock
         closing.Cancel();
-        await Task.WhenAny(Task.WhenAll(listeners), Task.Delay(Patience)); // now nothing can be added to conversations
         await Task.WhenAny(Task.WhenAll(conversations.Values), Task.Delay(Patience));
         var finished = Task.WhenAll(queues.Values.Select(q => q.Value.Finish()));
-        if (await Task.WhenAny(finished, Task.Delay(Patience)) == finished)
-            library.Dispose(); // before the lock goes, so the next server finds the brains closed
+        var done = await Task.WhenAny(finished, Task.Delay(Patience)) == finished;
+        listener.Close();
+        if (done)
+        {
+            foreach (var (_, library) in tools.Values)
+                library.Dispose(); // before the lock goes, so the next server finds the brains closed
+        }
     }
 
     /// <summary>Hands memory back soon after the last command, and ends the server long after it.</summary>
     private async Task WatchForIdle(CancellationToken closing)
     {
         var trimmedAt = 0L; // the command count when memory was last handed back
-        var every = TimeSpan.FromSeconds(Math.Clamp(endAfter.TotalSeconds / 10, 0.1, 1));
+        var endAfter = TimeSpan.Zero;
         while (true)
         {
+            try
+            {
+                endAfter = TimeSpan.FromSeconds(Settings.Read().IdleSeconds); // a change applies at once
+            }
+            catch (IOException)
+            {
+                // the file is being edited: keep the last good value
+            }
+            var every = endAfter == TimeSpan.Zero ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(Math.Clamp(endAfter.TotalSeconds / 10, 0.1, 1));
             await Task.Delay(every, closing);
             var quiet = Stopwatch.GetElapsedTime(Interlocked.Read(ref lastCommand));
             if (!conversations.IsEmpty)
                 continue;
-            if (quiet >= endAfter)
+            if (endAfter > TimeSpan.Zero && quiet >= endAfter)
             {
-                // Anyone connecting from here on is told to ask again, and starts a new server.
                 stopping = true;
                 stopped.TrySetResult();
                 await Task.Delay(Timeout.Infinite, closing);
@@ -206,60 +262,110 @@ public sealed class Server
         }
     }
 
-    private async Task Listen(CancellationToken closing)
+    private async Task Listen()
     {
-        while (!closing.IsCancellationRequested)
+        while (true)
         {
-            var pipe = new NamedPipeServerStream(Wire.PipeName(app, home), PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            HttpListenerContext context;
             try
             {
-                await pipe.WaitForConnectionAsync(closing);
+                context = await listener.GetContextAsync();
             }
-            catch (Exception problem) when (problem is IOException or OperationCanceledException)
+            catch (Exception problem) when (problem is HttpListenerException or ObjectDisposedException or InvalidOperationException)
             {
-                await pipe.DisposeAsync(); // the caller left again, or we're closing
-                continue;
+                if (stopping)
+                    await Task.Delay(Timeout.Infinite); // closed on purpose
+                throw;
             }
             var id = Interlocked.Increment(ref lastConversation);
-            var conversation = Task.Run(() => Converse(pipe), CancellationToken.None);
-            conversations[id] = conversation;
+            var conversation = Task.Run(() => Converse(context), CancellationToken.None);
+            if (context.Request.Url?.AbsolutePath != "/api/status")
+                conversations[id] = conversation; // watching doesn't keep it alive
             _ = conversation.ContinueWith(_ => conversations.TryRemove(id, out Task? _), TaskScheduler.Default);
         }
     }
 
-    private async Task Converse(NamedPipeServerStream pipe)
+    private async Task Converse(HttpListenerContext context)
     {
-        await using (pipe)
+        var (request, response) = (context.Request, context.Response);
+        try
+        {
+            var path = request.Url!.AbsolutePath;
+            // Only programs on this machine may ask: not a web page that reached here by some other name.
+            if (!Wire.IsLoopbackName(request.Headers["Host"]))
+                await Wire.Send(response, 403, "text/plain", "only from this machine");
+            else if (path == "/api/status")
+                await Wire.Json(response, 200, Status());
+            else if (path.StartsWith("/api/"))
+            {
+                // Only JSON: a page on another site can't send that without asking first, and it's never answered.
+                if (request.HttpMethod != "POST" || !Wire.IsJson(request))
+                    await Wire.Send(response, 415, "text/plain", "POST JSON");
+                else if (path == "/api/stop")
+                    await Stop(response);
+                else if (!tools.ContainsKey(path[5..]))
+                    await Wire.Send(response, 404, "text/plain", $"no tool {path[5..]} here: {string.Join(", ", tools.Keys)}");
+                else
+                    await Command(path[5..], request, response);
+            }
+            else if (more is not null && await Counted(() => more(context)))
+            {
+                // answered
+            }
+            else
+                await Wire.Send(response, 404, "text/plain", "not here");
+        }
+        catch (Exception problem) when (problem is HttpListenerException or IOException or ObjectDisposedException)
+        {
+            // The caller has gone. Anything it queued still runs.
+        }
+        catch (Exception problem) // a bug: answer anyway, or the caller waits for ever
         {
             try
             {
-                var again = stopping;
-                await Wire.Send(pipe, new Hello(app.Build, Environment.ProcessId, again));
-                if (!again)
-                {
-                    var request = await Wire.Receive<Request>(pipe);
-                    if (request.Args is ["stop"])
-                        await Stop(pipe);
-                    else if (request.Args is ["status"])
-                        await Wire.Send(pipe, new Response(0, Status())); // doesn't count as a command, so watching doesn't keep it alive
-                    else
-                    {
-                        var response = await Answer(request);
-                        Interlocked.Increment(ref commands);
-                        Interlocked.Exchange(ref lastCommand, Stopwatch.GetTimestamp());
-                        await Wire.Send(pipe, response);
-                    }
-                }
-                // Let the caller read the answer and hang up first.
-                using var patience = new CancellationTokenSource(Patience);
-                await pipe.ReadAtLeastAsync(new byte[1], 1, throwOnEndOfStream: false, patience.Token);
+                await Wire.Send(response, 500, "text/plain", problem.ToString());
             }
-            catch (Exception problem) when (problem is IOException or OperationCanceledException or JsonException)
+            catch
             {
-                // The caller has gone. Anything it queued still runs.
+                response.Abort(); // the answer had begun: end it, so the caller at least sees that
             }
         }
+    }
+
+    private async Task<T> Counted<T>(Func<Task<T>> work)
+    {
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            Interlocked.Increment(ref commands);
+            Interlocked.Exchange(ref lastCommand, Stopwatch.GetTimestamp());
+        }
+    }
+
+    private async Task Command(string tool, HttpListenerRequest request, HttpListenerResponse response)
+    {
+        Request? asked;
+        try
+        {
+            asked = JsonSerializer.Deserialize<Request>(await Wire.Read(request), Wire.Options);
+        }
+        catch (JsonException problem)
+        {
+            await Wire.Send(response, 400, "application/json", Wire.Error(problem.Message));
+            return;
+        }
+        if (asked?.Args is null)
+        {
+            await Wire.Send(response, 400, "application/json", Wire.Error("no args"));
+            return;
+        }
+        var answer = stopping ? new Response(1, null, Again: true)
+            : asked.Build is { } build && build != tools[tool].App.Build ? new Response(1, null, Stale: true)
+            : await Counted(() => Answer(tool, asked));
+        await Wire.Json(response, 200, answer);
     }
 
     private JsonObject Status()
@@ -268,6 +374,8 @@ public sealed class Server
         return new JsonObject
         {
             ["running"] = true,
+            ["url"] = Url.ToString(),
+            ["dev"] = Places.Dev,
             ["pid"] = Environment.ProcessId,
             ["uptimeSeconds"] = (long)uptime.Elapsed.TotalSeconds,
             ["commands"] = Interlocked.Read(ref commands),
@@ -275,17 +383,19 @@ public sealed class Server
             ["workingSetBytes"] = process.WorkingSet64,
             ["privateBytes"] = process.PrivateMemorySize64,
             ["heapBytes"] = GC.GetTotalMemory(forceFullCollection: false),
+            ["homes"] = new JsonObject([new(Places.ServerName, Places.ServerHome), .. tools.Values.Select(t => KeyValuePair.Create(t.App.Name, (JsonNode?)t.App.Home))]),
+            ["builds"] = new JsonObject(tools.Values.Select(t => KeyValuePair.Create(t.App.Name, (JsonNode?)t.App.Build))),
         };
     }
 
     /// <summary>Finishes what's queued, then ends the server.</summary>
-    private async Task Stop(Stream pipe)
+    private async Task Stop(HttpListenerResponse response)
     {
         stopping = true;
         await Task.WhenAll(queues.Values.Select(q => q.Value.Finish()));
         try
         {
-            await Wire.Send(pipe, new Response(0, new JsonObject { ["stopped"] = true }));
+            await Wire.Json(response, 200, new JsonObject { ["stopped"] = true, ["pid"] = Environment.ProcessId });
         }
         finally
         {
@@ -293,12 +403,14 @@ public sealed class Server
         }
     }
 
-    private async Task<Response> Answer(Request request)
+    /// <summary>Runs a command of one of its tools, from a client or from inside.</summary>
+    public async Task<Response> Answer(string tool, Request request)
     {
+        var (app, library) = tools[tool];
         try
         {
             var (brain, run) = app.Plan(request.Args, request.Actor);
-            return new Response(0, brain is null ? await ListBrains() : await Queue(brain, () => run(library)));
+            return new Response(0, brain is null ? await ListBrains(tool, library) : await Queue(tool, library, brain, () => run(library)));
         }
         catch (QueueClosed)
         {
@@ -322,140 +434,223 @@ public sealed class Server
         }
     }
 
-    private static Response Failed(int exit, params JsonObject[] errors) => new(exit, new JsonArray([.. errors]));
+    private static Response Failed(int exit, params JsonObject[] errors) =>
+        new(exit, new JsonArray([.. errors.Select(e => e.Parent is null ? e : e.DeepClone())]));
 
-    private Task<T> Queue<T>(string brain, Func<T> work)
+    private Task<T> Queue<T>(string tool, Library library, string brain, Func<T> work)
     {
         library.PathOf(brain); // refuses a name that can't be a brain, before it gets a queue
-        return queues.GetOrAdd(brain, name => new Lazy<BrainQueue>(() => new BrainQueue(name))).Value.Add(work);
+        return queues.GetOrAdd($"{tool}/{brain}", name => new Lazy<BrainQueue>(() => new BrainQueue(name))).Value.Add(work);
     }
 
-    private async Task<JsonNode> ListBrains()
+    private async Task<JsonNode> ListBrains(string tool, Library library)
     {
         var result = new JsonArray();
         foreach (var brain in library.Slugs())
         {
-            if (await Queue(brain, () => library.Summary(brain)) is { } summary)
+            if (await Queue(tool, library, brain, () => library.Summary(brain)) is { } summary)
                 result.Add(summary);
         }
         return result;
     }
 }
 
-/// <summary>The command line's side: finds the server, starting it if need be, and asks it.</summary>
-public sealed class Client(App app, string home)
+/// <summary>A client's side: asks a server, and on this machine starts one if there's none.</summary>
+public sealed class Remote(Uri url)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
-    public async Task<Response> Ask(Request request)
-    {
-        Directory.CreateDirectory(home);
-        var clock = Stopwatch.StartNew();
-        Process? starting = null;
-        while (clock.Elapsed < Patience)
-        {
-            await using var pipe = await Connect(300);
-            if (pipe is null)
-            {
-                // Ours ends at once if another server has the folder, perhaps one that's just stopping. Then try again.
-                if (starting is null || starting.HasExited)
-                {
-                    starting?.Dispose();
-                    starting = app.StartDetached(home, "serve --detached"); // server.lock lets one of them through
-                }
-                continue;
-            }
-            if (await Greeting(pipe) is not { Again: false } hello)
-            {
-                await Task.Delay(50); // it's stopping
-                continue;
-            }
-            if (hello.Build != app.Build)
-            {
-                await pipe.DisposeAsync(); // a server waits for its callers to hang up before it ends
-                await Stop();
-                continue;
-            }
-            try
-            {
-                await Wire.Send(pipe, request);
-                var response = await Wire.Receive<Response>(pipe); // however long the queue is
-                if (!response.Again)
-                    return response;
-            }
-            catch (IOException)
-            {
-                return new Response(1, new JsonArray(Rejected.Error("",
-                    "the server stopped before it answered, so this may or may not have been done: check before trying again", rule: "unknown-outcome")));
-            }
-        }
-        return new Response(1, new JsonArray(Rejected.Error("", $"can't reach or start the server for {home}", rule: "server")));
-    }
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = Timeout.InfiniteTimeSpan };
 
-    /// <summary>How the server is doing. Doesn't start one.</summary>
-    public async Task<JsonNode> Status()
-    {
-        await using var pipe = await Connect(1000);
-        if (pipe is null || await Greeting(pipe) is not { Again: false })
-            return new JsonObject { ["running"] = false };
-        await Wire.Send(pipe, new Request(["status"], null));
-        return (await Wire.Receive<Response>(pipe)).Body!;
-    }
+    public Uri Url => url;
 
-    /// <summary>Stops the server and waits for its process to end. False if there isn't one.</summary>
-    public async Task<bool> Stop()
+    /// <summary>Only a server on this machine is started, or restarted for being another build.</summary>
+    public bool IsLocal => url.IsLoopback;
+
+    /// <summary>The file in the server's folder that says where it's listening, while it is.</summary>
+    public const string Listening = "server.json";
+
+    private enum Here { None, Busy, Ready, Elsewhere }
+
+    /// <summary>
+    /// What's known of this machine's server without knocking, which on Windows takes seconds when nothing's there: none, busy
+    /// (starting or stopping), ready at this URL, or at another.
+    /// </summary>
+    private (Here Is, string? At) Look()
     {
-        await using var pipe = await Connect(1000);
-        if (pipe is null || await Greeting(pipe) is not { } hello)
-            return false;
-        Process? server = null;
+        var home = Places.ServerHome;
         try
         {
-            server = Process.GetProcessById(hello.Pid);
-            if (!hello.Again)
+            using var probe = new FileStream(Path.Combine(home, "server.lock"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return (Here.None, null);
+        }
+        catch (Exception problem) when (problem is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return (Here.None, null);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        {
+            // a server has it
+        }
+        try
+        {
+            var at = (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(home, Listening)))?["url"];
+            return at is not null && new Uri(at).Port == url.Port ? (Here.Ready, at) : (Here.Elsewhere, at);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException or UriFormatException)
+        {
+            return (Here.Busy, null);
+        }
+    }
+
+    /// <summary>On this machine, starts the server or waits for it until it's listening. Null when it is (or isn't on this machine), else why not.</summary>
+    private async Task<string?> Ready(Stopwatch clock)
+    {
+        Process? starting = null;
+        while (IsLocal && clock.Elapsed < Patience)
+        {
+            var (here, at) = Look();
+            if (here == Here.Ready)
+                return null;
+            if (here == Here.Elsewhere)
+                return $"the server for {Places.ServerHome} is at {at}, not {url}";
+            // Ours ends at once if another server has the folder, perhaps one that's just stopping. Then try again.
+            if (here == Here.None && (starting is null || starting.HasExited))
             {
-                await Wire.Send(pipe, new Request(["stop"], null));
-                await Wire.Receive<Response>(pipe);
+                starting?.Dispose();
+                starting = StartServer();
+            }
+            await Task.Delay(25);
+        }
+        return IsLocal ? $"can't start the server at {url}" : null;
+    }
+
+    public async Task<Response> Ask(string tool, Request request)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < Patience)
+        {
+            if (await Ready(clock) is { } why)
+                return Failed(why, "server");
+            HttpResponseMessage answer;
+            try
+            {
+                answer = await Http.PostAsync(new Uri(url, $"api/{tool}"), Body(request));
+            }
+            catch (HttpRequestException problem) when (problem.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+            {
+                if (!IsLocal)
+                    return Failed($"can't reach the server at {url}: {problem.Message}", "server");
+                await Task.Delay(50); // it has just stopped
+                continue;
+            }
+            catch (TaskCanceledException)
+            {
+                return Failed($"can't reach the server at {url}: it didn't answer the connection", "server");
+            }
+            catch (HttpRequestException)
+            {
+                return Failed("the server stopped before it answered, so this may or may not have been done: check before trying again", "unknown-outcome");
+            }
+            using (answer)
+            {
+                if (!answer.IsSuccessStatusCode)
+                    return Failed($"{url} answered {(int)answer.StatusCode} {answer.ReasonPhrase}: {(await answer.Content.ReadAsStringAsync()).Trim()}", "server");
+                var response = JsonSerializer.Deserialize<Response>(await answer.Content.ReadAsStringAsync(), Wire.Options)!;
+                if (response.Again)
+                {
+                    await Task.Delay(50); // it's stopping
+                    continue;
+                }
+                if (response.Stale)
+                {
+                    if (IsLocal)
+                        await Stop(); // and start ours
+                    else
+                        request = request with { Build = null }; // someone else's: use it as it is
+                    continue;
+                }
+                return response;
             }
         }
-        catch (Exception problem) when (problem is IOException or ArgumentException)
+        return Failed($"can't reach or start the server at {url}", "server");
+    }
+
+    private static Response Failed(string message, string rule) => new(1, new JsonArray(Rejected.Error("", message, rule: rule)));
+
+    private static StringContent Body(object body) => new(body is JsonNode node ? node.ToJsonString() : JsonSerializer.Serialize(body, Wire.Options), Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+
+    /// <summary>How the server is doing. Doesn't start one.</summary>
+    public async Task<JsonObject> Status()
+    {
+        if (IsLocal && Look().Is != Here.Ready)
+            return new JsonObject { ["running"] = false, ["url"] = url.ToString() };
+        try
         {
-            // It has already gone.
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var answer = await Http.GetAsync(new Uri(url, "api/status"), stop.Token);
+            if (answer.IsSuccessStatusCode && JsonNode.Parse(await answer.Content.ReadAsStringAsync(stop.Token)) is JsonObject status)
+                return status;
         }
-        await pipe.DisposeAsync(); // hang up, so it can end
-        using (server)
+        catch (Exception problem) when (problem is HttpRequestException or OperationCanceledException or JsonException)
         {
-            if (server is not null)
+            // not there
+        }
+        return new JsonObject { ["running"] = false, ["url"] = url.ToString() };
+    }
+
+    /// <summary>Starts the server unless it's running; true once it answers.</summary>
+    public async Task<bool> Ensure() => await Ready(Stopwatch.StartNew()) is null && (bool?)(await Status())["running"] == true;
+
+    /// <summary>Stops the server, and on this machine waits for its process to end. False if there isn't one.</summary>
+    public async Task<bool> Stop()
+    {
+        if (IsLocal && Look().Is == Here.None)
+            return false;
+        JsonNode? said;
+        try
+        {
+            using var answer = await Http.PostAsync(new Uri(url, "api/stop"), Body(new JsonObject()));
+            if (!answer.IsSuccessStatusCode)
+                return false;
+            said = JsonNode.Parse(await answer.Content.ReadAsStringAsync());
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        if (IsLocal && (int?)said?["pid"] is { } pid)
+        {
+            try
+            {
+                using var server = Process.GetProcessById(pid);
                 await server.WaitForExitAsync().WaitAsync(Patience);
+            }
+            catch (ArgumentException)
+            {
+                // It has already gone.
+            }
         }
         return true;
     }
 
-    private async Task<NamedPipeClientStream?> Connect(int milliseconds)
+    /// <summary>
+    /// Starts the server on this URL's port, as a process that outlives this one. It mustn't inherit our output: whoever is
+    /// reading that would wait for it to end. It gets our environment, so the same folders.
+    /// </summary>
+    private Process StartServer()
     {
-        var pipe = new NamedPipeClientStream(".", Wire.PipeName(app, home), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        try
+        var home = Directory.CreateDirectory(Places.ServerHome).FullName;
+        var windows = OperatingSystem.IsWindows();
+        return Process.Start(new ProcessStartInfo(Places.Executable(Places.ServerName), $"--detached --port {url.Port}{(Places.Dev ? " --dev" : "")}")
         {
-            await pipe.ConnectAsync(milliseconds);
-            return pipe;
-        }
-        catch (Exception problem) when (problem is TimeoutException or IOException)
-        {
-            await pipe.DisposeAsync();
-            return null;
-        }
-    }
-
-    private static async Task<Hello?> Greeting(Stream pipe)
-    {
-        try
-        {
-            return await Wire.Receive<Hello>(pipe);
-        }
-        catch (IOException)
-        {
-            return null; // it ended as we connected; nothing has been asked yet, so asking again is safe
-        }
+            WorkingDirectory = home, // not the caller's folder, which it would keep in use
+            UseShellExecute = windows, // on Windows, this is what stops it inheriting our output
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardInput = !windows,
+            RedirectStandardOutput = !windows,
+            RedirectStandardError = !windows,
+        }) ?? throw new IOException($"can't start {Places.ServerName}");
     }
 
     /// <summary>Keeps a detached process running when the terminal it was started from closes, or gets Ctrl+C.</summary>

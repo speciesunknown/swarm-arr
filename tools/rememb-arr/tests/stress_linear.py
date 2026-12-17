@@ -16,7 +16,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CLI = Path(__file__).resolve().parents[1] / "src/bin/Release/net9.0" / ("rememb-arr.exe" if os.name == "nt" else "rememb-arr")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import testing  # noqa: E402
+
+CLI = testing.built("rememb-arr")
+SERVER = testing.built("arr-server")
 BRAIN = "stress"
 
 
@@ -168,7 +172,7 @@ def kills(rounds, batch=2000):
     outcomes = Counter()
     for i in range(rounds):
         call("stop")
-        server = start("serve")
+        server = subprocess.Popen([str(SERVER)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
         time.sleep(1)  # so that it's this server that count() reaches, not one it starts itself
         before = count()
         check(server.poll() is None, "the test's own server didn't start")
@@ -192,7 +196,8 @@ def main():
     args = parser.parse_args()
     failed = False
     with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(args.workers) as pool:
-        os.environ["REMEMB_ARR_HOME"] = home
+        os.environ.clear()
+        os.environ.update(testing.isolated(home) | {"REMEMB_ARR_HOME": home})  # its own server, folders and ports
         os.environ["REMEMB_ARR_FORMAT"] = "json"
         ok("brains", "create", BRAIN, "--structure", "item=Name:Text:required,Count:Int,Tag:Reference:tag", "--structure", "tag=Name:Text:required")
         for name, run in (

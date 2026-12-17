@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.*" />
-    <ProjectReference Include="../../src/rememb-arr.csproj" />
+    <ProjectReference Include="../../lib/rememb-arr-lib.csproj" />
   </ItemGroup>
 
 </Project>

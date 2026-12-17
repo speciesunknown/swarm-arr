@@ -75,7 +75,7 @@ public static class Mail
         var news = Store.Find(store, "message", "id", [.. filters]);
         if (news.Count == 0)
             return (null, told);
-        var swarm = Memory.ForBash(Environment.ProcessPath!);
+        var swarm = Memory.ForBash(Places.Executable(Cli.App.Name));
         var text = new StringBuilder($"New mail for {brain}:\n");
         foreach (var message in news)
             text.Append($"- thread {message["values"]!["thread"]} from {Store.Text(message, "from")}: {Store.Text(message, "summary")}\n");

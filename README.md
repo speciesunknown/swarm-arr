@@ -42,7 +42,10 @@ swarm-arr/
 └── tools/
     ├── rememb-arr/        # structured memory from the command line
     ├── swarm-arr/         # starts, watches, signals and connects agents
-    └── shared/            # the .NET code both are built on
+    ├── arr-server/        # does the work of both, and answers GraphQL
+    ├── arr-ui/            # the web view
+    ├── arr-tray/          # the tray icon that watches the server (Windows)
+    └── shared/            # the .NET code they're all built on
 ```
 
 ## The agents
@@ -80,20 +83,24 @@ See [its README](tools/rememb-arr/README.md).
 - **Brains:** each has a model, a folder, a briefing, and other memories it may use. A brain can use a whole memory, or only one structure of it.
 - **Agents:** started in the background, one per run. Each says hello with a passphrase it was given and reports its status as it works. You can list them, watch them, attach to their sessions, and pause, resume, stop or send a note to them.
 - **Mail:** every brain has an inbox of threads. A message has a one-line summary and an optional detail. Running agents are told about new mail at their next step, and can wait for it.
+- **Web view:** `arr-ui` (or *Open UI* in the tray) shows the running agents in the browser, with a grid made from each structure of their memories. You can search the grids, sort and filter them, and follow references from record to record. Everything is read through a GraphQL endpoint made from the memories as they are, which you can query yourself. It's local and read-only.
 - **Permissions:** an agent may run only the commands for its own brain, the memory it shares and its own mail.
 
 See [its README](tools/swarm-arr/README.md).
 
+### The server, the tray and the development set
+
+Both command lines only ask: [`arr-server`](tools/README.md) does the work, over HTTP on this machine. It starts when a command needs it and stops after an hour without one. `--server URL` points any program at another server. `--dev` uses a separate development set of brains, folders and ports, which `python tools/dev.py` starts, fills with examples and screenshots headlessly. See [the tools' README](tools/README.md).
+
 ## Building
 
-Both tools are .NET 9, with tests in Python:
+Everything is .NET 9, with tests in Python and a page in React:
 
 ```bash
-python tools/rememb-arr/build-and-test.py
-python tools/swarm-arr/build-and-test.py
+python tools/build-and-test.py
 ```
 
-Builds go to each project's `bin/`. Agents use the copy in `dist/`, and only a human updates that, with `python tools/<tool>/publish.py`. `dist/` isn't in git, so publish after cloning.
+Builds go to each project's `bin/`. Agents use the copies in `dist/`, and only a human updates those, with `python tools/publish.py`. `dist/` isn't in git, so publish after cloning.
 
 ## Adding an agent
 

@@ -60,6 +60,8 @@ def start(args):
     write(HOME / f"{session}.status", "busy")
     if (Path.cwd() / "unlisted").exists():  # like the real one, just after a start: it doesn't list the session yet
         write(HOME / f"{session}.unlisted", "")
+    if (Path.cwd() / "pidless").exists():  # like the real one, just after a start: it lists the session before its process
+        write(HOME / f"{session}.pidless", "")
     # A hidden console, not none: without one to share, each command it runs would open a window of its own.
     detached = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     process = subprocess.Popen([sys.executable, "-B", __file__, "session", session], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detached)
@@ -71,6 +73,9 @@ def listing():
     sessions = []
     for path in HOME.glob("*.args"):
         if path.with_suffix(".unlisted").exists():
+            continue
+        if path.with_suffix(".pidless").exists():
+            sessions.append({"id": path.stem, "kind": "background", "status": "starting"})
             continue
         pid, status = read(path.with_suffix(".pid")), read(path.with_suffix(".status"))
         alive = {"pid": int(pid), "status": status.split(":")[0]} if pid else {"state": "stopped"}

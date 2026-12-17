@@ -4,13 +4,7 @@ Starts, watches and signals the swarm's agents, from the command line. Each agen
 
 ## Building and publishing
 
-```bash
-python tools/swarm-arr/build.py             # build
-python tools/swarm-arr/build-and-test.py    # build, then test
-python tools/swarm-arr/publish.py           # humans only: update the copy agents use
-```
-
-These need Python 3 and the .NET 9 SDK. Publish rememb-arr too: the published swarm-arr uses the published rememb-arr. `publish.py` refuses while agents are busy or paused, because they use the published copy.
+It's built, tested and published with the rest of the suite: see [tools/README.md](../README.md). The command line asks [arr-server](../README.md#the-programs), which does the work of swarm-arr and rememb-arr alike; `--server URL` asks another one, and `--dev` uses the development set.
 
 ## Using it
 
@@ -24,6 +18,7 @@ swarm-arr brains configure --name poet --model sonnet
 swarm-arr agents start --brain poet --prompt "Write three haikus about rain, and save them"
 
 swarm-arr watch                  # every running agent, kept up to date until Ctrl+C
+arr-ui                           # the same in the browser, with their memories: http://localhost:7745/
 swarm-arr agents list            # the same, once
 swarm-arr agents get 2           # everything about one, including what it's waiting for
 swarm-arr agents history 2       # how its state and status changed
@@ -136,30 +131,60 @@ In Claude Code, Ctrl+Z leaves the session and it carries on. `/exit` may end it.
 
 An agent gets its messages at its next tool call, or when it's about to finish. One that's already idle gets them with the next thing you type to it.
 
+## The web view
+
+`arr-ui` (or *Open UI* in the tray) serves a page at http://localhost:7745/ and opens it in the browser. It passes the page's questions on to the server, and ends 10 minutes after the page is closed. It only reads: nothing on it changes an agent or a memory, and only this machine can reach it.
+
+- **Agents:** the running ones down the side, updated every 2 seconds: state, status, how long each has been up and how long it's been quiet. Tick *finished ones too* for the rest.
+- **Grids:** choose an agent and each structure of its memories gets a tab, its own and those it shares, as far as it may use them. *Every memory* shows them all. Each grid is made from the structure's fields: search any text, filter with `where` (`points[gte]=2; done=true`), sort by a column, page through. It refreshes every 5 seconds.
+- **The graph:** a reference is a chip. Click it, or a row, to open that record, with every field in full and the records that refer to it. Follow those from there; the trail at the top leads back.
+- **GraphQL:** the page reads everything through the server's GraphQL at `/graphql` (http://localhost:7744/graphql), and the *GraphQL* tab lets you write your own queries. The schema is made from the memories as they are, and remade every few seconds:
+
+```graphql
+{
+  agents(all: true) { agent brain state status shared memories { name structures { slug records } } }
+  memories { name structures { slug type fields { slug field type target } } }
+  commission {                                  # each memory is a field; each structure, a field of that
+    limerick(q: "cat", where: ["translated=true"], sort: "-updated", take: 10) {
+      total
+      records { id title english translated updatedBy }
+    }
+  }
+  post { letter { records { subject from { name } copiedTo { name } } } }   # references are links to records
+}
+```
+
+GraphQL names are the slugs in camelCase (`copied-to` is `copiedTo`), and types are `Memory_Structure`. Anything that isn't a letter or digit becomes `_`. `sort` and `where` use the slugs, as rememb-arr does. To work on the page itself, see [the development set](../README.md#the-development-set).
+
 ## What an agent may do
 
 It can always greet, report, and use its own brain, apart from deleting it. For everything else, the settings of the folder it starts in apply. If those ask for permission, the agent is `waiting` until you attach and answer. These are permissions, not a sandbox.
 
 ## Connectors
 
-A connector is everything that depends on which program plays the agent. Claude Code is the only one so far. To add another, implement `IConnector` in `src/Connectors.cs` (start a session, say what each is doing, stop one, open one in a terminal, pass on a message) and list it in `Connectors.Known`. A brain chooses one with `--connector`. The program must be able to run shell commands, to run a hook before each one (that's how pausing works), and to keep sessions in the background that you can join.
+A connector is everything that depends on which program plays the agent. Claude Code is the only one so far. To add another, implement `IConnector` in `lib/Connectors.cs` (start a session, say what each is doing, stop one, open one in a terminal, pass on a message) and list it in `Connectors.Known`. A brain chooses one with `--connector`. The program must be able to run shell commands, to run a hook before each one (that's how pausing works), and to keep sessions in the background that you can join.
 
 The Claude connector runs `claude` from the PATH, or `$SWARM_ARR_CLAUDE`, with your sign-in, so agents count towards your usage. Claude Code only starts background sessions in folders you've trusted: run `claude` once in a new folder first. The sessions are ordinary ones, so `claude agents` lists them too.
 
 ## The server
 
-As with rememb-arr, the first command starts it in the background, commands run one at a time, and it stops after 5 minutes without one. `swarm-arr status` and `swarm-arr stop` work the same way; stopping it doesn't stop agents. Everything is kept in `~/.swarm-arr` (or `$SWARM_ARR_HOME`). Conversations aren't: Claude Code keeps those.
+It's arr-server, which rememb-arr uses too: the first command starts it in the background, each brain's commands run one at a time, and it stops after an hour without one. `swarm-arr status` and `swarm-arr stop` work as rememb-arr's do; stopping it doesn't stop agents. Everything is kept in `~/.swarm-arr` (or `$SWARM_ARR_HOME`). Conversations aren't: Claude Code keeps those.
+
+Agents run where the server runs, and are told its address (`$ARR_SERVER`) and folders, so their commands reach the same server, and start it again if it has stopped. `agents attach` opens a session on this machine, so it needs the server to be here too.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/Store.cs` | What's kept, and the `brains` commands |
-| `src/BrainFile.cs` | Reads a brain's settings from YAML |
-| `src/Agents.cs` | The `agents` commands |
-| `src/Briefing.cs` | What an agent is told when it starts, and may do unasked |
-| `src/Local.cs` | What isn't done by the server: the hook, attaching and `watch` |
-| `src/Connectors.cs`, `src/ClaudeConnector.cs` | The programs that can be agents |
-| `src/Memory.cs` | Finds and calls rememb-arr |
+| `lib/Cli.cs` | The commands, their options and help |
+| `lib/Store.cs` | What's kept, and the `brains` commands |
+| `lib/BrainFile.cs` | Reads a brain's settings from YAML |
+| `lib/Agents.cs` | The `agents` commands |
+| `lib/Briefing.cs` | What an agent is told when it starts, and may do unasked |
+| `lib/Mail.cs` | The `mail` commands |
+| `lib/Connectors.cs`, `lib/ClaudeConnector.cs` | The programs that can be agents |
+| `lib/Memory.cs` | Asks rememb-arr, in the same server |
+| `src/` | The command line, and what isn't done by the server: the hook, attaching, `watch` and `mail wait` |
 | `tests/` | Drives what `build.py` built, with `fake_claude.py` in place of Claude Code |
-| `../shared/` | The server, command line and storage it shares with rememb-arr |
+| `../arr-server/` | The server that runs these commands, and its GraphQL schema |
+| `../arr-ui/` | The web view |

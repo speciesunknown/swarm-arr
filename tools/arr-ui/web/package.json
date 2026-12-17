@@ -1,0 +1,23 @@
+{
+  "name": "arr-ui-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The page arr-ui serves: the running agents, and a grid for each structure of their memories, read through GraphQL",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

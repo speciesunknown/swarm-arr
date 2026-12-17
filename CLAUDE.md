@@ -17,7 +17,8 @@ swarm-arr/                  ← repo root
 └── tools/
     ├── rememb-arr/         ← structured memory for projects, from the command line
     ├── swarm-arr/          ← starts, watches and signals agents, from the command line
-    └── shared/             ← the code both tools are built on
+    ├── arr-server/         ← does the work of both; arr-ui (web view) and arr-tray (tray icon) watch it
+    └── shared/             ← the code they're all built on
 ```
 
 Every agent has all four parts. When creating a new agent, create the whole structure. `observations/` and `change-log/` are gitignored, so they stay on the machine where they were written and are missing from a fresh clone; create them when first needed. Anything that should reach every machine belongs in a `CLAUDE.md` or a skill.
@@ -55,8 +56,9 @@ Every change an agent makes goes in its own `change-log/` folder:
 ## Tools
 
 - **Language:** scripts are Python. Tools that agents use but must not alter are compiled, in .NET.
-- **Never publish a compiled tool.** The copy in a tool's `dist/` is the one agents use, and only a human changes it, by running the tool's `publish.py`. Don't run that, and don't change `dist/` any other way (`dotnet publish`, copying files in, …).
-- **Building and testing are fine at any time.** They use the project's own `bin/` folders, not `dist/`. If the published tool is missing or out of date, say so and ask a human to publish.
+- **Never publish a compiled tool.** The copy in a tool's `dist/` is the one agents use, and only a human changes it, by running `tools/publish.py`. Don't run that, and don't change `dist/` any other way (`dotnet publish`, copying files in, …).
+- **Building and testing are fine at any time.** `tools/build.py` and `tools/build-and-test.py` use the projects' own `bin/` folders, not `dist/`. If the published tool is missing or out of date, say so and ask a human to publish.
+- **Trying things out:** use the development set (`--dev`, run by `tools/dev.py`), which has brains, folders and ports of its own. Its agents are fake unless asked otherwise, and `dev.py shot` takes a headless screenshot of the web view. See `tools/README.md`.
 
 ### rememb-arr: what a project needs remembered
 

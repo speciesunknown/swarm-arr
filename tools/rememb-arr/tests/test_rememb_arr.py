@@ -4,24 +4,27 @@ It doesn't build, or touch dist/.
 """
 
 import json
-import os
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CLI = Path(__file__).parents[1] / "src/bin/Release/net9.0" / ("rememb-arr.exe" if os.name == "nt" else "rememb-arr")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import testing  # noqa: E402
+
+CLI = testing.built("rememb-arr")
 
 
 class CliTest(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
-        self.env = {**os.environ, "REMEMB_ARR_HOME": folder.name, "REMEMB_ARR_FORMAT": "json", "REMEMB_ARR_ACTOR": "tester"}
+        self.env = testing.isolated(self.home) | {"REMEMB_ARR_HOME": folder.name, "REMEMB_ARR_FORMAT": "json", "REMEMB_ARR_ACTOR": "tester"}
         self.addCleanup(self.run_cli, "stop")  # runs before the folder is removed
 
     def run_cli(self, *args, stdin=None):
@@ -101,7 +104,7 @@ class Server(CliTest):
         self.assertEqual(len(self.ok("structures", "list", "proj")), 2)
 
     def test_stops_when_idle_and_starts_again(self):
-        self.env["REMEMB_ARR_IDLE_SECONDS"] = "2"
+        testing.configure(self.env, idleSeconds=2)
         self.project()
         first = self.ok("status")
         self.assertTrue(first["running"])
@@ -113,12 +116,14 @@ class Server(CliTest):
         self.assertNotEqual(self.ok("status")["pid"], first["pid"])
 
     def test_status_does_not_start_a_server(self):
-        self.assertEqual(self.ok("status"), {"running": False})
-        self.assertEqual(self.ok("status"), {"running": False})
+        self.assertEqual(self.ok("status"), {"running": False, "url": testing.url(self.env)})
+        self.assertEqual(self.ok("status"), {"running": False, "url": testing.url(self.env)})
 
     def test_one_server_per_folder(self):
         self.project()
-        self.assertEqual(self.refused("serve")[0]["rule"], "server")
+        done = subprocess.run([str(testing.built("arr-server"))], env=self.env, capture_output=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(json.loads(done.stderr)["errors"][0]["rule"], "server")
 
     def test_json_files_are_read_from_the_callers_folder(self):
         self.project()

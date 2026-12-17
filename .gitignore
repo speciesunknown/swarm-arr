@@ -23,3 +23,7 @@ Thumbs.db
 desktop.ini
 .DS_Store
 .vscode/
+
+# The web view: its packages, and what it builds
+node_modules/
+tools/arr-ui/web/build/

@@ -30,17 +30,25 @@ public static class Local
                 return 0;
             }
         }
-        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or Usage)
         {
             Console.Error.WriteLine(problem.Message);
             return 1; // the agent carries on: better than stopping it because this failed
         }
     }
 
-    /// <summary>Opens an agent's session in this terminal, until the user leaves it.</summary>
+    /// <summary>Opens an agent's session in this terminal, until the user leaves it. Its server must be on this machine.</summary>
     public static async Task<int> Attach(string[] args)
     {
-        var response = await new Client(Cli.App, Cli.App.Home).Ask(new Request(args, null));
+        Response response;
+        try
+        {
+            response = await new Remote(Places.Server).Ask(Cli.App.Name, new Request(args, null, Cli.App.Build));
+        }
+        catch (Usage)
+        {
+            return await Cli.App.Run(args); // it's refused again, and this time that's shown
+        }
         if (response.Exit != 0)
             return await Cli.App.Run(args); // it's refused again, and this time that's shown
         Console.CancelKeyPress += (_, pressed) => pressed.Cancel = true; // Ctrl+C is for the session
@@ -71,7 +79,7 @@ public static class Local
                 if ((await Ask("mail", "inbox", rest[2])).AsArray().Count > 0)
                     break;
             }
-            catch (IOException)
+            catch (Exception problem) when (problem is IOException or Usage)
             {
                 break; // shown below
             }
@@ -83,7 +91,7 @@ public static class Local
     /// <summary>One of swarm-arr's own commands, through the server.</summary>
     public static async Task<JsonNode> Ask(params string[] args)
     {
-        var response = await new Client(Cli.App, Cli.App.Home).Ask(new Request(args, "swarm-arr"));
+        var response = await new Remote(Places.Server).Ask(Cli.App.Name, new Request(args, "swarm-arr", Cli.App.Build));
         return response.Exit == 0 ? response.Body! : throw new IOException(string.Join("; ", response.Body!.AsArray().Select(e => (string?)e!["message"])));
     }
 }
@@ -103,7 +111,7 @@ public static class Watcher
             {
                 table = Table((await Local.Ask("agents", "list")).AsArray(), live);
             }
-            catch (IOException problem)
+            catch (Exception problem) when (problem is IOException or Usage)
             {
                 table = problem.Message;
             }

@@ -20,7 +20,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CLI = Path(__file__).resolve().parents[1] / "src/bin/Release/net9.0" / ("rememb-arr.exe" if os.name == "nt" else "rememb-arr")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import testing  # noqa: E402
+
+CLI = testing.built("rememb-arr")
+SERVER = testing.built("arr-server")
 
 
 def run(*args, **env):
@@ -39,11 +43,11 @@ def check(condition, message):
 
 
 def processes():
-    """The IDs of every rememb-arr process on the machine."""
+    """The IDs of every arr-server process on the machine."""
     if os.name == "nt":
-        listed = subprocess.run(["tasklist", "/fi", f"imagename eq {CLI.name}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
+        listed = subprocess.run(["tasklist", "/fi", f"imagename eq {SERVER.name}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
         return {int(line.split('","')[1]) for line in listed.splitlines() if line.startswith('"')}
-    listed = subprocess.run(["pgrep", "-x", CLI.name], capture_output=True, text=True).stdout
+    listed = subprocess.run(["pgrep", "-x", SERVER.name], capture_output=True, text=True).stdout
     return {int(pid) for pid in listed.split()}
 
 
@@ -104,9 +108,10 @@ def stopping(pool, agents, rounds):
 def idling(pool, rounds):
     """The server gives up after a second, just as the next commands arrive."""
     ok("stop")
+    testing.configure(os.environ, idleSeconds=1)
     results, pids = [], set()
     for number in range(rounds * 2):
-        results += pool.map(lambda i: create(f"idle {number}.{i}", REMEMB_ARR_IDLE_SECONDS="1"), range(4))
+        results += pool.map(lambda i: create(f"idle {number}.{i}"), range(4))
         status = ok("status")
         if status["running"]:
             pids.add(status["pid"])
@@ -124,7 +129,8 @@ def main():
     failed = False
     others = processes()  # e.g. the server for your real brains
     with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(args.agents) as pool:
-        os.environ["REMEMB_ARR_HOME"] = home
+        os.environ.clear()
+        os.environ.update(testing.isolated(home) | {"REMEMB_ARR_HOME": home})  # its own server, folders and ports
         os.environ["REMEMB_ARR_FORMAT"] = "json"
         try:
             ok("brains", "create", "stress", "--structure", "item=Name:Text:required")
